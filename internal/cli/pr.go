@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 // runPr dispatches `pr link <pr-url> (<project>/<n> [--app <name>]|--none)`.

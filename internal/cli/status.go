@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 // runStatus is `cadre status [<project>]`: the queue and the active projects, or one project's milestones.

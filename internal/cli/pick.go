@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/djeusette/cadre_cli/internal/api"
-	"github.com/djeusette/cadre_cli/internal/config"
-	"github.com/djeusette/cadre_cli/internal/git"
+	"github.com/cadreapp/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/git"
 )
 
 const msgNotSignedIn = "Not signed in. Run cadre login."

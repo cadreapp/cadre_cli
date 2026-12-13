@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 const msgNotAServiceAccount = "That file isn't a service account's JSON key."

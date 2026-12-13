@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 type harness struct {

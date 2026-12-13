@@ -14,7 +14,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 const (

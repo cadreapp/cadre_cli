@@ -17,7 +17,7 @@ import (
 	"testing"
 	"testing/iotest"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
 // What each refusal prints on stderr.

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 // runProject dispatches `project create <file>`, `pull <slug> [-o <file>]`, `update <file>`,

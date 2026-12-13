@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 // runRepo dispatches `repo set <repo> (--fly-app <app> [--name <app>] [--fly-config <file>]

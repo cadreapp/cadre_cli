@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 func getenvFrom(m map[string]string) func(string) string {

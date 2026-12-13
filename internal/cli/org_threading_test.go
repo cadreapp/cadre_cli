@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
 // Every command that talks to Cadre takes --org to its login, so two logins and no CADRE_ORG never end in

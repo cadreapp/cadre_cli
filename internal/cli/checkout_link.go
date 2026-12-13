@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/djeusette/cadre_cli/internal/api"
-	"github.com/djeusette/cadre_cli/internal/git"
+	"github.com/cadreapp/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/git"
 )
 
 // runCheckoutLink is `cadre link`: it tells cadre where the person keeps the repo of the checkout it runs in, so the

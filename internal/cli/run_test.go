@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
 func newEnv() (cli.Env, *bytes.Buffer, *bytes.Buffer) {

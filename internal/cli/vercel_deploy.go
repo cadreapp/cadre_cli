@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 // The Vercel refusals that need nothing from the repo. Their text is printed as it is.
