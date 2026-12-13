@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true,
+    "engineering-review@cadre": true,
+    "security-audit@cadre": true,
+    "cadre@cadre": true
+  },
+  "extraKnownMarketplaces": {
+    "cadre": {
+      "source": {
+        "source": "github",
+        "repo": "cadreapp/cadre_marketplace"
+      },
+      "autoUpdate": true
+    }
+  }
+}
