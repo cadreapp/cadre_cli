@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 // specRef is <project>/<n>: a project slug and a milestone number from 1.

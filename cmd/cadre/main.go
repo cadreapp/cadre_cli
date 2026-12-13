@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
-	"github.com/djeusette/cadre_cli/internal/release"
+	"github.com/cadreapp/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/release"
 )
 
 // version is set by GoReleaser: -X main.version={{.Version}}.

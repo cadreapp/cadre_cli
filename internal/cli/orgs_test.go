@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 // followingColette answers a repository question as followedBy does, and GET /api/me as answerMe does.

@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/djeusette/cadre_cli/internal/release"
+	"github.com/cadreapp/cadre_cli/internal/release"
 )
 
 // installCommand installs the latest release in ~/.local/bin, for when upgrade can't.
-const installCommand = `gh release download -R djeusette/cadre_cli --pattern "cadre_$(uname -s)_$(uname -m).tar.gz" -O - | tar -xz -C ~/.local/bin cadre`
+const installCommand = `gh release download -R cadreapp/cadre_cli --pattern "cadre_$(uname -s)_$(uname -m).tar.gz" -O - | tar -xz -C ~/.local/bin cadre`
 
 // releaseVersion is MAJOR.MINOR.PATCH, the version GoReleaser stamps from a v* tag.
 // Anything else, such as "dev" or a snapshot, is a development build.

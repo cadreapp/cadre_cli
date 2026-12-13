@@ -3,7 +3,7 @@ package release_test
 import (
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/release"
+	"github.com/cadreapp/cadre_cli/internal/release"
 )
 
 func TestAssetNameMatchesTheInstallCommand(t *testing.T) {

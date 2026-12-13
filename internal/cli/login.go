@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/djeusette/cadre_cli/internal/api"
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 const (

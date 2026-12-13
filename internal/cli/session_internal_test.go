@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
 func TestPrintableDropsControlAndFormatCharacters(t *testing.T) {

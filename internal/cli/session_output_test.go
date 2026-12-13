@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
 func TestAValidationErrorPrintsNoControlCharacters(t *testing.T) {

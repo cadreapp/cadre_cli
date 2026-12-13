@@ -19,13 +19,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
-	"github.com/djeusette/cadre_cli/internal/release"
+	"github.com/cadreapp/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/release"
 )
 
 const (
-	latestPath = "/repos/djeusette/cadre_cli/releases/latest"
-	installCmd = `gh release download -R djeusette/cadre_cli --pattern "cadre_$(uname -s)_$(uname -m).tar.gz" -O - | tar -xz -C ~/.local/bin cadre`
+	latestPath = "/repos/cadreapp/cadre_cli/releases/latest"
+	installCmd = `gh release download -R cadreapp/cadre_cli --pattern "cadre_$(uname -s)_$(uname -m).tar.gz" -O - | tar -xz -C ~/.local/bin cadre`
 	oldBinary  = "old cadre"
 	newBinary  = "new cadre"
 )

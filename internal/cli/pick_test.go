@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 // visit is one request a fakeCadre got.

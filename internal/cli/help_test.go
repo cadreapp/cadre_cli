@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
 // What a wrong call of each command prints on stderr: that command's usage, and no other.

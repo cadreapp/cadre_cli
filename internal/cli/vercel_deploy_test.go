@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/djeusette/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
 // fakeVercel stands in for vercel. Only whoami answers without logging: signed out unless cadre passes

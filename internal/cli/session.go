@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/djeusette/cadre_cli/internal/api"
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/api"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 // session is what a command needs once the config is loaded and a login picked.

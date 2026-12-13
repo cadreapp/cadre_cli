@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/djeusette/cadre_cli/internal/git"
+	"github.com/cadreapp/cadre_cli/internal/git"
 )
 
 func TestParseRepository(t *testing.T) {

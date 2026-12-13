@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/djeusette/cadre_cli/internal/config"
+	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
 // runLogout removes one login from this computer: the one --org or CADRE_ORG names, else the one a command would

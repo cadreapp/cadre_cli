@@ -18,11 +18,11 @@ import (
 	"time"
 )
 
-// GitHubURL is GitHub's REST API, which lists the releases of djeusette/cadre_cli.
+// GitHubURL is GitHub's REST API, which lists the releases of cadreapp/cadre_cli.
 const GitHubURL = "https://api.github.com"
 
 // latestPath is the newest release that is neither a draft nor a prerelease.
-const latestPath = "/repos/djeusette/cadre_cli/releases/latest"
+const latestPath = "/repos/cadreapp/cadre_cli/releases/latest"
 
 const (
 	maxAnswerBytes  = 1 << 20
