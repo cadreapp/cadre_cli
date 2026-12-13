@@ -22,5 +22,5 @@ archives:
 
 release:
   github:
-    owner: djeusette
+    owner: cadreapp
     name: cadre_cli
