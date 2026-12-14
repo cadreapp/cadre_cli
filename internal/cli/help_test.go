@@ -713,7 +713,8 @@ func TestReadmeDocumentsLoginsPerOrganization(t *testing.T) {
 		t.Fatal("README has no Development section")
 	}
 	for _, want := range []string{
-		"one login per organization", "usecadre.app", "CADRE_ORG", "CADRE_CONFIG_DIR", "GH_CONFIG_DIR",
+		"one login per organization", "usecadre.app", "CADRE_ORG", "CADRE_CONFIG_DIR", "GH_CONFIG_DIR", "CADRE_API_KEY",
+		"CADRE_API_KEY=proxy-injected",
 		"--org <slug>", "origin", "CADRE_URL", "cadre login [--org <slug>]", "cadre orgs", "cadre logout",
 		"CADRE_CONFIG_DIR=~/.config/cadre-dev cadre login --url http://www.cadre.localhost:4000",
 		"Shows the organization, its address and the account you're signed in as",

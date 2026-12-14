@@ -60,7 +60,7 @@ cadre spec push wish-reminders/2 spec.md --base <version>
 
 ## Configuration
 
-`~/.config/cadre/config.json` (mode 0600) holds one login per organization, on `usecadre.app` or a dev server (see Development). A command uses, in order: `--org <slug>`, `CADRE_ORG`, the only login, the organization of the repo the folder's git `origin` names (each login's server is asked whether its organization follows that repo), else it fails listing yours. `CADRE_CONFIG_DIR` moves the config folder, as `GH_CONFIG_DIR` does for `gh`. `CADRE_URL` is ignored: a command talks to its login's server only.
+`~/.config/cadre/config.json` (mode 0600) holds one login per organization, on `usecadre.app` or a dev server (see Development). A command uses, in order: `--org <slug>`, `CADRE_ORG`, the only login, the organization of the repo the folder's git `origin` names (each login's server is asked whether its organization follows that repo), else it fails listing yours. `CADRE_CONFIG_DIR` moves the config folder, as `GH_CONFIG_DIR` does for `gh`. `CADRE_API_KEY`, a key made on Cadre's Keys page for CI or a Claude cloud session, makes every command but `login`, `logout` and `orgs` use that key at `https://<org>.usecadre.app`, the organization named by `--org` or `CADRE_ORG`, and no stored login; `CADRE_API_KEY=proxy-injected` sends no key, for a Claude cloud environment whose network secret adds it. `CADRE_URL` is ignored: a command talks to its login's server only.
 
 ## Development
 

@@ -8,6 +8,13 @@ var globalFlags = []helpRow{
 	{"-h, --help", "Show help for any command"},
 }
 
+// environmentVars are the variables every command reads, in the overview's Environment part.
+var environmentVars = []helpRow{
+	{"CADRE_ORG", "The organization to use when --org names none"},
+	{"CADRE_API_KEY", "A key from the Keys page, used with --org or CADRE_ORG"},
+	{"CADRE_CONFIG_DIR", "Where the config folder is, as GH_CONFIG_DIR for gh"},
+}
+
 var helpGroups = []groupHelp{
 	{"project", "Register, change and archive projects"},
 	{"spec", "Read and write milestone specs"},
@@ -47,7 +54,13 @@ Keys page lists it.`,
 			{
 				name:    "whoami",
 				summary: "Show the organization and account you're using",
-				flags:   []helpRow{{"--json", "Print the email, URL and organization as JSON"}},
+				about: `With CADRE_API_KEY set, every command but login, logout and orgs uses that
+key, one made on Cadre's Keys page for CI or a Claude cloud session, at
+https://<org>.usecadre.app, the organization named by --org or CADRE_ORG, and
+reads no stored login; whoami's text then ends with (CADRE_API_KEY).
+CADRE_API_KEY=proxy-injected sends no key, for a Claude cloud environment whose
+network secret adds it.`,
+				flags: []helpRow{{"--json", "Print the email, URL and organization as JSON"}},
 			},
 			{
 				name:    "orgs",
