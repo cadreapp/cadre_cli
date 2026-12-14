@@ -49,8 +49,8 @@ func runCommand(env Env, asJSON bool, org, name string, args []string, wantArgs 
 		return usageError(env, name)
 	}
 	ctx := context.Background()
-	if key, ok := envAPIKey(env); ok {
-		s, err := envKeySession(env, asJSON, org, key)
+	if _, ok := envAPIKey(env); ok {
+		s, err := envKeySession(env, asJSON, org)
 		if err != nil {
 			return failPick(env, err)
 		}
@@ -78,9 +78,10 @@ func envAPIKey(env Env) (string, bool) {
 	return key, key != ""
 }
 
-// envKeySession talks to https://<slug>.<apiKeyBase> with key, the slug named by org or CADRE_ORG. The key
-// proxy-injected sends none. No organization named is a usage error.
-func envKeySession(env Env, asJSON bool, org, key string) (*session, error) {
+// envKeySession talks to https://<slug>.<apiKeyBase> with CADRE_API_KEY's key, the slug named by org or CADRE_ORG.
+// The key proxy-injected sends none. No organization named is a usage error.
+func envKeySession(env Env, asJSON bool, org string) (*session, error) {
+	key, _ := envAPIKey(env)
 	slug, _, err := namedOrganization(env, org)
 	switch {
 	case err != nil:
@@ -161,7 +162,7 @@ func (s *session) failAPI(err error) int {
 	var limited *api.RateLimitedError
 	switch {
 	case errors.Is(err, api.ErrUnauthorized):
-		fmt.Fprintln(s.env.Stderr, s.refusedKey())
+		fmt.Fprintln(s.env.Stderr, s.unauthorizedLine())
 	case errors.As(err, &limited):
 		fmt.Fprintf(s.env.Stderr, "Too many requests to %s from this address. %s\n", s.baseURL, tryAgain(limited.RetryAfter))
 	case errors.As(err, &verr):
@@ -174,9 +175,9 @@ func (s *session) failAPI(err error) int {
 	return 1
 }
 
-// refusedKey is what a 401 means for the session's key: a stored login's key line, or which key CADRE_API_KEY gave
-// and where to make a new one. Nothing of the server's answer is shown.
-func (s *session) refusedKey() string {
+// unauthorizedLine is what a 401 means for the session's key: a stored login's key line, or which key CADRE_API_KEY
+// gave and where to make a new one. Nothing of the server's answer is shown.
+func (s *session) unauthorizedLine() string {
 	if s.keyFrom == keyStored {
 		return keyRefused(s.login.Organization)
 	}

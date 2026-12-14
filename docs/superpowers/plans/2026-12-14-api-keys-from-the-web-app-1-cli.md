@@ -155,3 +155,5 @@ Code files: 6 (no split needed).
 **Round 2** (reviewed 9667089..2ab186d): clean of Critical and Important. Minor, fixed: `TestHelpDocumentsAPIKey` pins the `--org` row's new wording and asserts help makes no request. Break check before the PR: 4 proofs gone with the `keyFrom` rename, broken again and caught; `--stale` ends `0 stale`; the lines `--uncovered` still lists are declarations and copy, no branch.
 
 **Round 3** (reviewed 2ab186d..8eb2205): clean. Its one Minor (help for `whoami` not covered by the request count) is ruled moot: the `*hits` check runs after both help pages. The break check after it: `0 stale`, nothing to commit.
+
+**After the PR opened** (David asked, from a self-check against the EPs): `refusedKey` renamed `unauthorizedLine`, as it sat a letter-swap from `keyRefused` (EP-A1/A2); `envKeySession` reads the key itself and takes three parameters (EP-B4). The 3 proofs the edit moved were broken again and caught; `0 stale`.
