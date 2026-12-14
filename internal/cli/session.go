@@ -13,7 +13,7 @@ import (
 	"github.com/cadreapp/cadre_cli/internal/config"
 )
 
-// session is what a command needs once the config is loaded and a login picked.
+// session is what a command needs once the config is loaded and a login picked, or once CADRE_API_KEY gave its key.
 type session struct {
 	env     Env
 	asJSON  bool
@@ -21,22 +21,47 @@ type session struct {
 	login   config.Login
 	baseURL string
 	client  *api.Client
+	key     keySource
 }
+
+// keySource is where a session's key came from.
+type keySource int
+
+const (
+	keyStored  keySource = iota // a login in the config file
+	keyEnv                      // CADRE_API_KEY
+	keyProxied                  // CADRE_API_KEY=proxy-injected: the session sends no key, and a proxy adds it
+)
+
+// proxyInjected is the CADRE_API_KEY that sends no key, for a Claude cloud environment whose network secret adds it.
+const proxyInjected = "proxy-injected"
+
+// apiKeyBase is the domain CADRE_API_KEY's organization address is on: the built-in default server's.
+var apiKeyBase = baseOf(defaultServer)
 
 type command func(ctx context.Context, s *session, args []string) int
 
-// runCommand checks the argument count of the named command, loads the config, picks the login that org names or
-// the resolver finds, and runs cmd against that login's address with its key.
+// runCommand checks the argument count of the named command, then runs cmd against an organization's address with
+// its key: with CADRE_API_KEY set, that key at the organization org or CADRE_ORG names, reading no config; otherwise
+// the login that org names or the resolver finds.
 func runCommand(env Env, asJSON bool, org, name string, args []string, wantArgs int, cmd command) int {
 	if len(args) != wantArgs {
 		return usageError(env, name)
 	}
+	ctx := context.Background()
+	if key, ok := envAPIKey(env); ok {
+		s, err := envKeySession(env, asJSON, org, key)
+		if err != nil {
+			return failPick(env, err)
+		}
+		return cmd(ctx, s, args)
+	}
+
 	cfgPath, cfg, err := loadConfig(env)
 	if err != nil {
 		return fail(env, err)
 	}
 
-	ctx := context.Background()
 	p, err := resolve(ctx, env, &cfg, cfgPath, org)
 	if err != nil {
 		return failPick(env, err)
@@ -45,6 +70,31 @@ func runCommand(env Env, asJSON bool, org, name string, args []string, wantArgs 
 		announce(env, p)
 	}
 	return cmd(ctx, newSession(env, asJSON, cfgPath, p.login), args)
+}
+
+// envAPIKey is CADRE_API_KEY, trimmed, and whether it is set: empty counts as unset.
+func envAPIKey(env Env) (string, bool) {
+	key := strings.TrimSpace(env.Getenv("CADRE_API_KEY"))
+	return key, key != ""
+}
+
+// envKeySession talks to https://<slug>.<apiKeyBase> with key, the slug named by org or CADRE_ORG. The key
+// proxy-injected sends none. No organization named is a usage error.
+func envKeySession(env Env, asJSON bool, org, key string) (*session, error) {
+	slug, _, err := namedOrganization(env, org)
+	switch {
+	case err != nil:
+		return nil, err
+	case slug == "":
+		return nil, apiKeyNeedsOrg()
+	}
+	source := keyEnv
+	if key == proxyInjected {
+		key, source = "", keyProxied
+	}
+	s := newSession(env, asJSON, "", config.Login{Organization: slug, URL: "https://" + slug + "." + apiKeyBase, APIKey: key})
+	s.key = source
+	return s, nil
 }
 
 // announce says on stderr which login a command uses when --org didn't name it and it isn't the only one.
