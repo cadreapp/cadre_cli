@@ -231,6 +231,8 @@ func overviewPage() string {
 	}
 	b.WriteString("\nFlags:\n")
 	writeRows(&b, globalFlags, rowWidth(globalFlags))
+	b.WriteString("\nEnvironment:\n")
+	writeRows(&b, environmentVars, rowWidth(environmentVars))
 	b.WriteString("\nRun cadre help <command> for its arguments, flags and examples.\n")
 	return b.String()
 }

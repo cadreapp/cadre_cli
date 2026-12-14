@@ -208,6 +208,11 @@ func badOrg(where string) error {
 	return &pickError{line: where + " must be an organization's address name, such as colette.", kind: pickUsage}
 }
 
+// apiKeyNeedsOrg is the refusal of CADRE_API_KEY with no organization named.
+func apiKeyNeedsOrg() error {
+	return &pickError{line: "CADRE_API_KEY needs CADRE_ORG or --org to say which organization.", kind: pickUsage}
+}
+
 func shapedSlug(slug string) bool {
 	return slugShape.MatchString(slug) && !strings.Contains(slug, "--")
 }

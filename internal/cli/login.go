@@ -172,7 +172,11 @@ func login(ctx context.Context, s *session, org string) int {
 	if err := saveLogin(s, config.Login{Organization: who.slug, URL: who.url, APIKey: redeemed.APIKey, Email: redeemed.Email}); err != nil {
 		return fail(s.env, err)
 	}
-	return printSignedIn(s, who)
+	code := printSignedIn(s, who)
+	if _, set := envAPIKey(s.env); set {
+		fmt.Fprintln(s.progress(), "CADRE_API_KEY is set, so other commands use it, not this login.")
+	}
+	return code
 }
 
 // expiredLine tells how to start again, with the same --org.
