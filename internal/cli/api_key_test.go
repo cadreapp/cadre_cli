@@ -210,3 +210,63 @@ func equalVisits(got, want []visit) bool {
 	}
 	return true
 }
+
+// refusing answers every request with a 401 whose body names another organization and echoes the key.
+func refusing(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, 401, `{"error":"unauthorized","organization":"acme","key":"cadre_env"}`)
+}
+
+const msgEnvKeyRefused = "CADRE_API_KEY is not a valid key for colette. Make a new one on https://colette.usecadre.app/keys."
+
+func TestRefusedAPIKey(t *testing.T) {
+	for _, tc := range []struct{ name, key, want string }{
+		{"key", "cadre_env", msgEnvKeyRefused + "\n"},
+		{"proxy-injected", "proxy-injected", msgEnvKeyRefused + " Check the network secret for colette.usecadre.app.\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, command := range [][]string{{"whoami"}, {"status"}} {
+				f := newFakeCadre(t, refusing)
+				h := keyHarness(t, f, nil, tc.key, map[string]string{"CADRE_ORG": "colette"})
+
+				if code := cli.Run(command, h.deps); code != 1 {
+					t.Fatalf("%v: code = %d, want 1", command, code)
+				}
+				if h.errb.String() != tc.want {
+					t.Errorf("%v: stderr = %q, want %q", command, h.errb, tc.want)
+				}
+				if strings.Contains(h.out.String()+h.errb.String(), "acme") {
+					t.Errorf("%v: the 401 body was shown: %q", command, h.errb)
+				}
+				assertKeyNotPrinted(t, h)
+			}
+		})
+	}
+}
+
+func TestWhoamiNamesTheAPIKey(t *testing.T) {
+	for _, key := range []string{"cadre_env", "proxy-injected"} {
+		f := newFakeCadre(t, meAtColette)
+		h := keyHarness(t, f, nil, key, map[string]string{"CADRE_ORG": "colette"})
+
+		if code := cli.Run([]string{"whoami"}, h.deps); code != 0 {
+			t.Fatalf("%s: code = %d, stderr %q", key, code, h.errb)
+		}
+		if want := "Signed in to Colette (colette.usecadre.app) as ada@colette.club (CADRE_API_KEY).\n"; h.out.String() != want {
+			t.Errorf("%s: stdout = %q, want %q", key, h.out, want)
+		}
+		assertKeyNotPrinted(t, h)
+	}
+}
+
+func TestWhoamiJSONIsUnchangedByTheAPIKey(t *testing.T) {
+	f := newFakeCadre(t, meAtColette)
+	h := keyHarness(t, f, nil, "cadre_env", map[string]string{"CADRE_ORG": "colette"})
+
+	if code := cli.Run([]string{"whoami", "--json"}, h.deps); code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, h.errb)
+	}
+	want := `{"email":"ada@colette.club","url":"https://colette.usecadre.app","organization":{"slug":"colette","name":"Colette"}}` + "\n"
+	if h.out.String() != want {
+		t.Errorf("stdout = %q, want %q", h.out, want)
+	}
+}

@@ -38,7 +38,8 @@ func whoami(ctx context.Context, s *session, _ []string) int {
 	return printSignedIn(s, who)
 }
 
-// printSignedIn says who is signed in, naming an organization the server gave no name by its slug.
+// printSignedIn says who is signed in, naming an organization the server gave no name by its slug, and in text, when
+// the key came from CADRE_API_KEY, saying so.
 func printSignedIn(s *session, who signedIn) int {
 	if who.name == "" {
 		who.name = who.slug
@@ -46,7 +47,11 @@ func printSignedIn(s *session, who signedIn) int {
 	if s.asJSON {
 		return printJSON(s, signedInJSON{Email: who.email, URL: who.url, Organization: organizationJSON{Slug: who.slug, Name: who.name}})
 	}
-	fmt.Fprintf(s.env.Stdout, "Signed in to %s (%s) as %s.\n", printable(who.name), hostOf(who.url), printable(who.email))
+	marker := ""
+	if s.key != keyStored {
+		marker = " (CADRE_API_KEY)"
+	}
+	fmt.Fprintf(s.env.Stdout, "Signed in to %s (%s) as %s%s.\n", printable(who.name), hostOf(who.url), printable(who.email), marker)
 	return 0
 }
 

@@ -161,7 +161,7 @@ func (s *session) failAPI(err error) int {
 	var limited *api.RateLimitedError
 	switch {
 	case errors.Is(err, api.ErrUnauthorized):
-		fmt.Fprintln(s.env.Stderr, keyRefused(s.login.Organization))
+		fmt.Fprintln(s.env.Stderr, s.refusedKey())
 	case errors.As(err, &limited):
 		fmt.Fprintf(s.env.Stderr, "Too many requests to %s from this address. %s\n", s.baseURL, tryAgain(limited.RetryAfter))
 	case errors.As(err, &verr):
@@ -172,6 +172,20 @@ func (s *session) failAPI(err error) int {
 		fmt.Fprintf(s.env.Stderr, "Could not complete the request to %s: %s\n", s.baseURL, printable(err.Error()))
 	}
 	return 1
+}
+
+// refusedKey is what a 401 means for the session's key: a stored login's key line, or which key CADRE_API_KEY gave
+// and where to make a new one. Nothing of the server's answer is shown.
+func (s *session) refusedKey() string {
+	if s.key == keyStored {
+		return keyRefused(s.login.Organization)
+	}
+	host := hostOf(s.baseURL)
+	line := fmt.Sprintf("CADRE_API_KEY is not a valid key for %s. Make a new one on https://%s/keys.", s.login.Organization, host)
+	if s.key == keyProxied {
+		line += fmt.Sprintf(" Check the network secret for %s.", host)
+	}
+	return line
 }
 
 // printable is text without control or format characters, such as an escape sequence's ESC or a bidi override, so
