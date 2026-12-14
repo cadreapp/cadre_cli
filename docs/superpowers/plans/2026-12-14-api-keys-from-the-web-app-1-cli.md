@@ -147,3 +147,7 @@ Code files: 6 (no split needed).
 - [ ] `<runner> --table <base>` for the Break checks part.
 - [ ] Push `api-keys-from-the-web-app-1`; `gh pr create --base main` with a description per `cadre:pr-description`: the line `Cadre: api-keys-from-the-web-app/1`, and `## Before deploying` holding `- [ ] David's two cloud-session checks from the spec passed`, and the description says plainly that this item gates the merge too (the spec puts the checks before the merge). Never merge, never tag a release.
 - [ ] Read CI (`gh pr checks`), report.
+
+## Review log
+
+**Round 1** (reviewed up to 9667089, whole branch): no Critical or Important. Minor, fixed: `--org` help row no longer says "login"; `environmentVars` comment; `session.key` renamed `keyFrom`; the test file reuses `readConfig`, `slices.Equal` and `helpFor`; the proxy test sends `" proxy-injected\n"` so trimming and the match are tested together. Ruled, no change: re-adding `code == 0` before `login`'s note, since `printSignedIn` fails only if marshalling a struct of strings fails, which can't happen, so the guard would be a branch no test can break (EP-G4).

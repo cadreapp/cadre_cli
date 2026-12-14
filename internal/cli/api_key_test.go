@@ -3,7 +3,6 @@ package cli_test
 import (
 	"bytes"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -41,31 +40,22 @@ func assertKeyNotPrinted(t *testing.T, h *harness) {
 	}
 }
 
-func readConfigBytes(t *testing.T, h *harness) []byte {
-	t.Helper()
-	raw, err := os.ReadFile(h.cfgPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
 func TestAPIKeyTalksToTheOrganizationsAddress(t *testing.T) {
 	f := newFakeCadre(t, meAtColette)
 	h := keyHarness(t, f, colette(), " cadre_env \n", map[string]string{"CADRE_ORG": "colette", "CADRE_URL": f.srv.URL})
-	before := readConfigBytes(t, h)
+	before := readConfig(t, h)
 
 	if code := cli.Run([]string{"whoami"}, h.deps); code != 0 {
 		t.Fatalf("code = %d, stderr %q", code, h.errb)
 	}
 	want := []visit{{envKeyHost, "/api/me", "Bearer cadre_env"}}
-	if got := f.all(); !equalVisits(got, want) {
+	if got := f.all(); !slices.Equal(got, want) {
 		t.Errorf("visits = %v, want %v", got, want)
 	}
 	if got := requested(h.deps.HTTP); !slices.Equal(got, []string{"https://colette.usecadre.app/api/me"}) {
 		t.Errorf("requested %v", got)
 	}
-	if after := readConfigBytes(t, h); !bytes.Equal(before, after) {
+	if after := readConfig(t, h); !bytes.Equal(before, after) {
 		t.Errorf("config changed:\n%s\nwas\n%s", after, before)
 	}
 	if h.errb.Len() != 0 {
@@ -147,10 +137,10 @@ func TestAPIKeyNeverOpensTheConfig(t *testing.T) {
 				t.Fatalf("code = %d, stderr %q", code, h.errb)
 			}
 			want := []visit{{envKeyHost, "/api/me", "Bearer cadre_env"}}
-			if got := f.all(); !equalVisits(got, want) {
+			if got := f.all(); !slices.Equal(got, want) {
 				t.Errorf("visits = %v, want %v", got, want)
 			}
-			if after := readConfigBytes(t, h); !bytes.Equal(before, after) {
+			if after := readConfig(t, h); !bytes.Equal(before, after) {
 				t.Errorf("config changed:\n%s", after)
 			}
 		})
@@ -165,20 +155,20 @@ func TestBlankAPIKeyIsUnset(t *testing.T) {
 		t.Fatalf("code = %d, stderr %q", code, h.errb)
 	}
 	want := []visit{{"colette.cadre.test", "/api/me", "Bearer cadre_colette"}}
-	if got := f.all(); !equalVisits(got, want) {
+	if got := f.all(); !slices.Equal(got, want) {
 		t.Errorf("visits = %v, want %v", got, want)
 	}
 }
 
 func TestProxyInjectedSendsNoAuthorization(t *testing.T) {
 	f := newFakeCadre(t, meAtColette)
-	h := keyHarness(t, f, colette(), "proxy-injected", map[string]string{"CADRE_ORG": "colette"})
+	h := keyHarness(t, f, colette(), " proxy-injected\n", map[string]string{"CADRE_ORG": "colette"})
 
 	if code := cli.Run([]string{"whoami"}, h.deps); code != 0 {
 		t.Fatalf("code = %d, stderr %q", code, h.errb)
 	}
 	want := []visit{{envKeyHost, "/api/me", ""}}
-	if got := f.all(); !equalVisits(got, want) {
+	if got := f.all(); !slices.Equal(got, want) {
 		t.Errorf("visits = %v, want %v", got, want)
 	}
 }
@@ -197,18 +187,6 @@ func TestAPIKeyFollowsNoRedirect(t *testing.T) {
 		t.Errorf("visits = %v, want one to %s", got, envKeyHost)
 	}
 	assertKeyNotPrinted(t, h)
-}
-
-func equalVisits(got, want []visit) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // refusing answers every request with a 401 whose body names another organization and echoes the key.
@@ -354,19 +332,15 @@ func TestOrgsMigratesWithTheStoredKeyUnderAPIKey(t *testing.T) {
 		t.Fatalf("code = %d, stderr %q", code, h.errb)
 	}
 	want := []visit{{envKeyHost, "/api/me", "Bearer cadre_old"}}
-	if got := f.all(); !equalVisits(got, want) {
+	if got := f.all(); !slices.Equal(got, want) {
 		t.Errorf("visits = %v, want %v", got, want)
 	}
 	assertKeyNotPrinted(t, h)
 }
 
 func TestHelpDocumentsAPIKey(t *testing.T) {
-	f := newFakeCadre(t, meAtColette)
-	h := pickHarness(t, f, nil, nil)
-	if code := cli.Run([]string{"help"}, h.deps); code != 0 {
-		t.Fatalf("code = %d", code)
-	}
-	overview := h.out.String()
+	srv, _ := helpServer(t)
+	overview := helpFor(t, srv, "help")
 	env := strings.Index(overview, "\nEnvironment:\n")
 	if env < 0 {
 		t.Fatalf("help has no Environment part:\n%s", overview)
@@ -377,13 +351,10 @@ func TestHelpDocumentsAPIKey(t *testing.T) {
 		}
 	}
 
-	h = pickHarness(t, f, nil, nil)
-	if code := cli.Run([]string{"help", "whoami"}, h.deps); code != 0 {
-		t.Fatalf("whoami: code = %d", code)
-	}
+	whoami := helpFor(t, srv, "help", "whoami")
 	for _, want := range []string{"CADRE_API_KEY", "--org or CADRE_ORG", "(CADRE_API_KEY)", "proxy-injected"} {
-		if !strings.Contains(squashed(h.out.String()), want) {
-			t.Errorf("whoami help doesn't say %q:\n%s", want, h.out)
+		if !strings.Contains(squashed(whoami), want) {
+			t.Errorf("whoami help doesn't say %q:\n%s", want, whoami)
 		}
 	}
 }

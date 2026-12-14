@@ -48,7 +48,7 @@ func printSignedIn(s *session, who signedIn) int {
 		return printJSON(s, signedInJSON{Email: who.email, URL: who.url, Organization: organizationJSON{Slug: who.slug, Name: who.name}})
 	}
 	marker := ""
-	if s.key != keyStored {
+	if s.keyFrom != keyStored {
 		marker = " (CADRE_API_KEY)"
 	}
 	fmt.Fprintf(s.env.Stdout, "Signed in to %s (%s) as %s%s.\n", printable(who.name), hostOf(who.url), printable(who.email), marker)

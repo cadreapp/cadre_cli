@@ -4,11 +4,11 @@ var jsonFlag = helpRow{"--json", "Print the server's answer as JSON"}
 
 var globalFlags = []helpRow{
 	{"--json", "Print the answer as JSON, for scripts and Claude Code"},
-	{"--org <slug>", "Use this organization's login, over CADRE_ORG and the folder"},
+	{"--org <slug>", "Use this organization, over CADRE_ORG and the folder"},
 	{"-h, --help", "Show help for any command"},
 }
 
-// environmentVars are the variables every command reads, in the overview's Environment part.
+// environmentVars are the variables cadre reads, in the overview's Environment part.
 var environmentVars = []helpRow{
 	{"CADRE_ORG", "The organization to use when --org names none"},
 	{"CADRE_API_KEY", "A key from the Keys page, used with --org or CADRE_ORG"},

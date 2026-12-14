@@ -21,7 +21,7 @@ type session struct {
 	login   config.Login
 	baseURL string
 	client  *api.Client
-	key     keySource
+	keyFrom keySource
 }
 
 // keySource is where a session's key came from.
@@ -93,7 +93,7 @@ func envKeySession(env Env, asJSON bool, org, key string) (*session, error) {
 		key, source = "", keyProxied
 	}
 	s := newSession(env, asJSON, "", config.Login{Organization: slug, URL: "https://" + slug + "." + apiKeyBase, APIKey: key})
-	s.key = source
+	s.keyFrom = source
 	return s, nil
 }
 
@@ -177,12 +177,12 @@ func (s *session) failAPI(err error) int {
 // refusedKey is what a 401 means for the session's key: a stored login's key line, or which key CADRE_API_KEY gave
 // and where to make a new one. Nothing of the server's answer is shown.
 func (s *session) refusedKey() string {
-	if s.key == keyStored {
+	if s.keyFrom == keyStored {
 		return keyRefused(s.login.Organization)
 	}
 	host := hostOf(s.baseURL)
 	line := fmt.Sprintf("CADRE_API_KEY is not a valid key for %s. Make a new one on https://%s/keys.", s.login.Organization, host)
-	if s.key == keyProxied {
+	if s.keyFrom == keyProxied {
 		line += fmt.Sprintf(" Check the network secret for %s.", host)
 	}
 	return line
