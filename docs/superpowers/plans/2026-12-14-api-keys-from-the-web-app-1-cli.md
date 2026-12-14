@@ -151,3 +151,5 @@ Code files: 6 (no split needed).
 ## Review log
 
 **Round 1** (reviewed up to 9667089, whole branch): no Critical or Important. Minor, fixed: `--org` help row no longer says "login"; `environmentVars` comment; `session.key` renamed `keyFrom`; the test file reuses `readConfig`, `slices.Equal` and `helpFor`; the proxy test sends `" proxy-injected\n"` so trimming and the match are tested together. Ruled, no change: re-adding `code == 0` before `login`'s note, since `printSignedIn` fails only if marshalling a struct of strings fails, which can't happen, so the guard would be a branch no test can break (EP-G4).
+
+**Round 2** (reviewed 9667089..2ab186d): clean of Critical and Important. Minor, fixed: `TestHelpDocumentsAPIKey` pins the `--org` row's new wording and asserts help makes no request. Break check before the PR: 4 proofs gone with the `keyFrom` rename, broken again and caught; `--stale` ends `0 stale`; the lines `--uncovered` still lists are declarations and copy, no branch.

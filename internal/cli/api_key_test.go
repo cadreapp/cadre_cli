@@ -339,8 +339,11 @@ func TestOrgsMigratesWithTheStoredKeyUnderAPIKey(t *testing.T) {
 }
 
 func TestHelpDocumentsAPIKey(t *testing.T) {
-	srv, _ := helpServer(t)
+	srv, hits := helpServer(t)
 	overview := helpFor(t, srv, "help")
+	if !strings.Contains(overview, "Use this organization, over CADRE_ORG") || strings.Contains(overview, "organization's login, over") {
+		t.Errorf("--org's row should name an organization, not a login:\n%s", overview)
+	}
 	env := strings.Index(overview, "\nEnvironment:\n")
 	if env < 0 {
 		t.Fatalf("help has no Environment part:\n%s", overview)
@@ -356,5 +359,8 @@ func TestHelpDocumentsAPIKey(t *testing.T) {
 		if !strings.Contains(squashed(whoami), want) {
 			t.Errorf("whoami help doesn't say %q:\n%s", want, whoami)
 		}
+	}
+	if *hits != 0 {
+		t.Errorf("help made %d requests, want none", *hits)
 	}
 }
