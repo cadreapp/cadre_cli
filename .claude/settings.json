@@ -4,7 +4,9 @@
     "superpowers@claude-plugins-official": true,
     "engineering-review@cadre": true,
     "security-audit@cadre": true,
-    "cadre@cadre": true
+    "cadre@cadre": true,
+    "gopls-lsp@claude-plugins-official": true,
+    "go-backend-skills@anthropic-plugin-directory": true
   },
   "extraKnownMarketplaces": {
     "cadre": {
