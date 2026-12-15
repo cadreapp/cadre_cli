@@ -194,6 +194,32 @@ func TestHelpFlagNeverRunsTheCommand(t *testing.T) {
 	}
 }
 
+// The help and the README say the same about a repo that ships as releases, and neither calls every other platform
+// untracked any more.
+func TestRepoSetReleasesIsDocumented(t *testing.T) {
+	srv, _ := helpServer(t)
+	h := newHarness(t, srv, nil, nil)
+	if code := cli.Run([]string{"help", "repo", "set"}, h.deps); code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, h.errb)
+	}
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := "--platform releases connects a repo that ships as releases on GitHub, published by its own CI: " +
+		"cadre reads its newest published release that isn't a pre-release, and a pull request reads Deployed once a release holds it"
+	for name, text := range map[string]string{"help": h.out.String(), "README": strings.ReplaceAll(string(readme), "`", "")} {
+		said := strings.Join(strings.Fields(text), " ")
+		if !strings.Contains(said, want) {
+			t.Errorf("%s doesn't say %q", name, want)
+		}
+		if strings.Contains(said, "Name any other platform, which shows as not tracked") || strings.Contains(said, "--platform names any other platform") {
+			t.Errorf("%s still says every other platform is untracked", name)
+		}
+	}
+}
+
 // The help and the README say the same about which config file deploys.
 func TestDeployConfigIsDocumentedInStep(t *testing.T) {
 	srv, _ := helpServer(t)
