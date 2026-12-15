@@ -264,7 +264,13 @@ A mobile app is sold on the App Store, Google Play or both. Give its App Store
 id, its Google Play package, or both: cadre then asks each store, every 15
 minutes, which build is public, through the keys connected with cadre app-store
 key add and cadre google-play account add. repo show lists each store's build.
---name names the app, as for Fly. A mobile app takes no status URL.`,
+--name names the app, as for Fly. A mobile app takes no status URL.
+
+--platform releases connects a repo that ships as releases on GitHub,
+published by its own CI: cadre reads its newest published release that isn't a
+pre-release, and a pull request reads Deployed once a release holds it. cadre
+deploy deploys nothing for it. --platform with any other name shows as not
+tracked.`,
 				flags: []helpRow{
 					{"--fly-app <app>", "Connect the repo to a Fly app, which cadre then tracks"},
 					{"--fly-config <file>", "The Fly config file it deploys with, for the whole team"},
@@ -276,7 +282,8 @@ key add and cadre google-play account add. repo show lists each store's build.
 					{"--vercel-dir <folder>", "The folder the app deploys from. Vercel only"},
 					{"--app-store-app <id>", "Connect a mobile app to its App Store app"},
 					{"--play-package <name>", "Connect a mobile app to its Google Play package"},
-					{"--platform <name>", "Name any other platform, which shows as not tracked"},
+					{"--platform <name>", "releases: a repo that ships GitHub releases, tracked"},
+					{"", "Any other name shows as not tracked"},
 					jsonFlag,
 				},
 				examples: []string{
@@ -289,6 +296,7 @@ key add and cadre google-play account add. repo show lists each store's build.
 					"cadre repo set admin-app --vercel-project admin-app --vercel-dir .",
 					"cadre repo set club-app --app-store-app 6443635924",
 					"cadre repo set club-app --play-package club.colette.club --name club",
+					"cadre repo set shop-cli --platform releases",
 					"cadre repo set shop-site --platform render",
 				},
 			},
