@@ -92,8 +92,8 @@ func deploy(ctx context.Context, s *session, repo string, flags deployFlags) int
 	if shown.App != "" {
 		flags.app = shown.App
 	}
-	if throughStores(shown, flags) {
-		return fail(s.env, fmt.Errorf("%s's releases go through the stores.", oneLine(shown.Name)))
+	if err := releasedElsewhere(shown, flags); err != nil {
+		return fail(s.env, err)
 	}
 	targets, err := pickTargets(shown, flags)
 	if err != nil {
@@ -106,14 +106,38 @@ func deploy(ctx context.Context, s *session, repo string, flags deployFlags) int
 	return deployFlyApps(ctx, s, &d, flags)
 }
 
-// throughStores reports whether the deploy is for a mobile app, whose releases go through the stores: --app names one,
-// or every app the repo has is one. A repo with other apps beside it deploys those.
-func throughStores(repo api.Repository, flags deployFlags) bool {
-	isMobile := func(t api.Target) bool { return t.Platform == "mobile" }
+// outsideRelease is a platform whose releases cadre deploy doesn't run, with its refusal for a repo name.
+type outsideRelease struct{ platform, refusal string }
+
+// releasedOutside is those platforms, in the order their refusals are said.
+var releasedOutside = []outsideRelease{
+	{"mobile", "%s's releases go through the stores."},
+	{"releases", "%s's releases are published by its own CI."},
+}
+
+// releasedElsewhere is the refusal for a deploy whose apps are all released elsewhere, by the stores or the repo's own
+// CI: the app --app names, else every app the repo has. Each platform's reason is said once. A repo with other apps
+// beside them deploys those, and a name no app has is left for pickTargets.
+func releasedElsewhere(repo api.Repository, flags deployFlags) error {
+	apps := repo.Targets
 	if flags.app != "" {
-		return slices.ContainsFunc(repo.Targets, func(t api.Target) bool { return isMobile(t) && appName(t) == flags.app })
+		apps = slices.DeleteFunc(slices.Clone(apps), func(t api.Target) bool { return appName(t) != flags.app })
 	}
-	return len(repo.Targets) > 0 && !slices.ContainsFunc(repo.Targets, func(t api.Target) bool { return !isMobile(t) })
+	if len(apps) == 0 || slices.ContainsFunc(apps, func(t api.Target) bool { return !isReleasedOutside(t.Platform) }) {
+		return nil
+	}
+	var reasons []string
+	for _, p := range releasedOutside {
+		if slices.ContainsFunc(apps, func(t api.Target) bool { return t.Platform == p.platform }) {
+			reasons = append(reasons, fmt.Sprintf(p.refusal, oneLine(repo.Name)))
+		}
+	}
+	return errors.New(strings.Join(reasons, " "))
+}
+
+// isReleasedOutside reports whether the platform is one of releasedOutside.
+func isReleasedOutside(platform string) bool {
+	return slices.ContainsFunc(releasedOutside, func(p outsideRelease) bool { return p.platform == platform })
 }
 
 // pickTargets is the apps the deploy takes, from those cadre deploy can deploy. With none it takes none, so the Fly
