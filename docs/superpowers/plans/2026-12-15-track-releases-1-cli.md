@@ -105,7 +105,8 @@ git commit -m "feat: cadre deploy says a releases app is published by its own CI
 
 Review record:
 
-- (rounds recorded here)
+- Round 1 (feature-dev:code-reviewer, up to 28c6ee7): clean; one nit, the `outsideRelease` comment says its refusal is a format: fixed in 2ec28b9 (comment only, no further round).
+- Break check before the PR: `--stale --replay` replayed 11 proofs, all caught; `--stale` 0; `--uncovered 96fd107` lists only declarations, a `return nil` body and help text.
 
 ### Task 3: The pull request
 
