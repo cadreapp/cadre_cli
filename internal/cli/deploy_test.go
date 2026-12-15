@@ -1864,6 +1864,8 @@ func TestDeployRefusalsPrintTheReposNameOnOneLine(t *testing.T) {
 		{"no app it can deploy", renderTarget, nil,
 			repo + " has no app cadre can deploy. Connect one with cadre repo set " + repo +
 				" --fly-app <app>, or --vercel-project <id> --name <app> --vercel-dir <folder>.\n"},
+		{"a mobile app", mobileTarget, nil, repo + "'s releases go through the stores.\n"},
+		{"a releases app", releasesTarget, nil, repo + "'s releases are published by its own CI.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newDeployRig(t)
@@ -2194,4 +2196,104 @@ func TestDeployARepoWithAFlyAppAndAMobileApp(t *testing.T) {
 	if got, want := r.flyDeploys(), []string{"deploy --app colette-api-prod --config fly.toml --image-label " + sha}; !slices.Equal(got, want) {
 		t.Errorf("fly ran %q, want %q", got, want)
 	}
+}
+
+const (
+	releasesTarget = `{"platform":"releases","name":"colette-cli","settings":{},"tracked":true,"account":null}`
+	refusedOwnCI   = "colette-api's releases are published by its own CI.\n"
+)
+
+// A releases app is published by the repo's own CI: deploy says so before it looks at git, and runs nothing.
+func TestDeployReleasesAppIsPublishedByItsOwnCI(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = releasesTarget
+	r.write(r.clone, "dirty.txt", "dirty")
+
+	code := r.deploy()
+
+	r.assertRefused(code, refusedOwnCI)
+}
+
+// A cadre that can't read releases sends the app untracked: it is still published by its own CI.
+func TestDeployUntrackedReleasesAppIsPublishedByItsOwnCI(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = strings.Replace(releasesTarget, `"tracked":true`, `"tracked":false`, 1)
+	r.write(r.clone, "dirty.txt", "dirty")
+
+	code := r.deploy()
+
+	r.assertRefused(code, refusedOwnCI)
+}
+
+func TestDeployAllOnAReleasesRepo(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = releasesTarget
+	r.write(r.clone, "dirty.txt", "dirty")
+
+	code := r.deploy("--all")
+
+	r.assertRefused(code, refusedOwnCI)
+}
+
+func TestDeployAppNamingAReleasesApp(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = flyTarget + "," + releasesTarget
+	r.write(r.clone, "dirty.txt", "dirty")
+
+	code := r.deploy("--app", "colette-cli")
+
+	r.assertRefused(code, refusedOwnCI)
+}
+
+// A releases app is found by a former name too, and is still published by its own CI.
+func TestDeployAppNamingAReleasesAppByAFormerName(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = flyTarget + "," + releasesTarget
+	r.resolves = map[string]string{"cli": "colette-cli"}
+	r.write(r.clone, "dirty.txt", "dirty")
+
+	code := r.deploy("--app", "cli")
+
+	r.assertRefused(code, refusedOwnCI)
+}
+
+func TestDeployARepoWithAFlyAppAndAReleasesApp(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = flyTarget + "," + releasesTarget
+	sha := r.head()
+
+	code := r.deploy()
+
+	if code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, r.h.errb)
+	}
+	if got, want := r.flyDeploys(), []string{"deploy --app colette-api-prod --config fly.toml --image-label " + sha}; !slices.Equal(got, want) {
+		t.Errorf("fly ran %q, want %q", got, want)
+	}
+}
+
+func TestDeployAppNamingTheFlyAppBesideAReleasesApp(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = flyTarget + "," + releasesTarget
+	sha := r.head()
+
+	code := r.deploy("--app", "colette-api-prod")
+
+	if code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, r.h.errb)
+	}
+	if got, want := r.flyDeploys(), []string{"deploy --app colette-api-prod --config fly.toml --image-label " + sha}; !slices.Equal(got, want) {
+		t.Errorf("fly ran %q, want %q", got, want)
+	}
+}
+
+// Each reason is said once, in the platforms' order, whatever the targets' order.
+func TestDeployARepoOfAMobileAppAndAReleasesApp(t *testing.T) {
+	r := newDeployRig(t)
+	r.targets = releasesTarget + "," + mobileTarget
+	r.write(r.clone, "dirty.txt", "dirty")
+
+	code := r.deploy()
+
+	r.assertRefused(code, "colette-api's releases go through the stores. colette-api's releases are published by its own CI.\n")
 }

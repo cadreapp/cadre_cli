@@ -474,9 +474,11 @@ can't say what is open or Blocked, nothing deploys. Right before fly or vercel
 runs, cadre checks the commit and the working tree again, and for Fly the
 branch, so a change made in the meantime stops the deploy.
 
-A mobile app deploys nothing: its releases go through the stores. For a repo
-whose apps are all mobile, or with --app naming a mobile app, cadre says so
-and exits 1 before it looks at git. A repo with other apps deploys those.`,
+A mobile app deploys nothing: its releases go through the stores. A releases
+app (cadre repo set --platform releases) deploys nothing either: the repo's
+own CI publishes its releases. For a repo whose apps are all mobile or
+releases apps, or with --app naming one, cadre says so and exits 1 before it
+looks at git. A repo with other apps deploys those.`,
 				flags: []helpRow{
 					{"--app <name>", "Deploy that app alone, by its name, a former name,"},
 					{"", "or its Fly app or Vercel project"},
