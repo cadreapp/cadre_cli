@@ -106,7 +106,8 @@ func deploy(ctx context.Context, s *session, repo string, flags deployFlags) int
 	return deployFlyApps(ctx, s, &d, flags)
 }
 
-// outsideRelease is a platform whose releases cadre deploy doesn't run, with its refusal for a repo name.
+// outsideRelease is a platform whose releases cadre deploy doesn't run, with its refusal: a format taking the repo's
+// name.
 type outsideRelease struct{ platform, refusal string }
 
 // releasedOutside is those platforms, in the order their refusals are said.
