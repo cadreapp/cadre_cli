@@ -607,6 +607,22 @@ func TestProjectCreateHelpGivesArtifactDesignLinks(t *testing.T) {
 	}
 }
 
+// The project create help names the home repo field, which the server takes and checks against
+// the milestones' repos, and says what Cadre takes when the file leaves it out.
+func TestProjectCreateHelpNamesTheHomeRepo(t *testing.T) {
+	srv, _ := helpServer(t)
+	page := helpFor(t, srv, "help", "project", "create")
+
+	for _, want := range []string{
+		`"home_repo": "shop-api"`,
+		"home_repo is the project's home, one of its milestones' repos. Left out, it\nis the first milestone's first repo.",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("help project create lacks %q", want)
+		}
+	}
+}
+
 // The help and the README both say cadre status names a design that isn't validated.
 func TestStatusDesignWarningIsDocumented(t *testing.T) {
 	srv, _ := helpServer(t)

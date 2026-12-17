@@ -102,12 +102,15 @@ validated.`,
 				summary: "Register a project and its milestones from JSON",
 				forms:   []string{"<file>"},
 				about: `Each milestone's repos are its deploy order, and its spec is markdown. Only
-name, slug, end_goal and each milestone's title and repos are required:
+name, slug, end_goal and each milestone's title and repos are required.
+home_repo is the project's home, one of its milestones' repos. Left out, it
+is the first milestone's first repo.
 
   {
     "name": "Wish reminders",
     "slug": "wish-reminders",
     "end_goal": "Members never miss a wish that is about to expire.",
+    "home_repo": "shop-api",
     "milestones": [
       {
         "title": "Members get a reminder before a wish expires",
