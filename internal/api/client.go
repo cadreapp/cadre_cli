@@ -91,7 +91,8 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("the server answered with an unexpected status %d", e.Status)
 }
 
-// RateLimitedError is the server's 429: this address sent too many requests.
+// RateLimitedError is the server's 429: this address sent too many requests or, for LinkPullRequest,
+// the organization's or the person's syncs reached their limit.
 // RetryAfter is how long the server asks to wait, or zero when it did not say.
 type RateLimitedError struct{ RetryAfter time.Duration }
 

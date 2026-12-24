@@ -2120,6 +2120,27 @@ func TestPrLinkErrors(t *testing.T) {
 	}
 }
 
+func TestPrLinkSyncLimit(t *testing.T) {
+	for _, tc := range []struct{ retryAfter, want string }{
+		{"40", "Cadre has synced as many pull requests as it can for now. Try again in 40s.\n"},
+		{"", "Cadre has synced as many pull requests as it can for now. Try again later.\n"},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", tc.retryAfter)
+			writeJSON(w, 429, `{"error":"rate_limited"}`)
+		}))
+		defer srv.Close()
+		h := newHarness(t, srv, colette(), nil)
+
+		if code := cli.Run([]string{"pr", "link", prURL, "wish-reminders/2"}, h.deps); code != 1 {
+			t.Errorf("Retry-After %q: code = %d", tc.retryAfter, code)
+		}
+		if h.errb.String() != tc.want {
+			t.Errorf("Retry-After %q: stderr = %q, want %q", tc.retryAfter, h.errb, tc.want)
+		}
+	}
+}
+
 func TestPrLinkUsage(t *testing.T) {
 	var got linkRequest
 	srv := linkServer(t, 200, linkedBody, &got)

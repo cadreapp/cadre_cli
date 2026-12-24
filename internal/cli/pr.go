@@ -54,6 +54,7 @@ func linkTarget(rest []string, none bool) (*string, []string, bool) {
 
 func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *string, app string) int {
 	linked, err := s.client.LinkPullRequest(ctx, prURL, milestone, app)
+	var limited *api.RateLimitedError
 	switch {
 	case errors.Is(err, api.ErrMilestoneNotFound) && milestone != nil:
 		fmt.Fprintf(s.env.Stderr, "No milestone %s on %s.\n", *milestone, s.baseURL)
@@ -66,6 +67,10 @@ func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *s
 		return 1
 	case errors.Is(err, api.ErrGitHubUnreachable):
 		fmt.Fprintln(s.env.Stderr, "Cadre couldn't reach GitHub. Try again in a minute.")
+		return 1
+	case errors.As(err, &limited):
+		// The server limits linking by organization and person, not by address.
+		fmt.Fprintf(s.env.Stderr, "Cadre has synced as many pull requests as it can for now. %s\n", tryAgain(limited.RetryAfter))
 		return 1
 	case err != nil:
 		return s.failAPI(err)
