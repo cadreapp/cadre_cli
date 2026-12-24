@@ -269,11 +269,11 @@ minutes, which build is public, through the keys connected with cadre app-store
 key add and cadre google-play account add. repo show lists each store's build.
 --name names the app, as for Fly. A mobile app takes no status URL.
 
---platform releases connects a repo that ships as releases on GitHub,
-published by its own CI: cadre reads its newest published release that isn't a
-pre-release, and a pull request reads Deployed once a release holds it. cadre
-deploy deploys nothing for it. --platform with any other name shows as not
-tracked.`,
+--platform releases connects a repo that ships as releases on GitHub, GitLab or
+Forgejo, published by its own CI: cadre reads its newest published release that
+isn't a pre-release, and a pull request reads Deployed once a release holds it.
+cadre deploy deploys nothing for it. --platform with any other name shows as
+not tracked.`,
 				flags: []helpRow{
 					{"--fly-app <app>", "Connect the repo to a Fly app, which cadre then tracks"},
 					{"--fly-config <file>", "The Fly config file it deploys with, for the whole team"},
@@ -285,7 +285,7 @@ tracked.`,
 					{"--vercel-dir <folder>", "The folder the app deploys from. Vercel only"},
 					{"--app-store-app <id>", "Connect a mobile app to its App Store app"},
 					{"--play-package <name>", "Connect a mobile app to its Google Play package"},
-					{"--platform <name>", "releases: a repo that ships GitHub releases, tracked"},
+					{"--platform <name>", "releases: a repo that ships as releases, tracked"},
 					{"", "Any other name shows as not tracked"},
 					jsonFlag,
 				},
