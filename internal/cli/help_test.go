@@ -207,12 +207,15 @@ func TestRepoSetReleasesIsDocumented(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := "--platform releases connects a repo that ships as releases on GitHub, published by its own CI: " +
+	want := "--platform releases connects a repo that ships as releases on GitHub, GitLab or Forgejo, published by its own CI: " +
 		"cadre reads its newest published release that isn't a pre-release, and a pull request reads Deployed once a release holds it"
 	for name, text := range map[string]string{"help": h.out.String(), "README": strings.ReplaceAll(string(readme), "`", "")} {
 		said := strings.Join(strings.Fields(text), " ")
 		if !strings.Contains(said, want) {
 			t.Errorf("%s doesn't say %q", name, want)
+		}
+		if strings.Contains(said, "ships GitHub releases") {
+			t.Errorf("%s still says releases are GitHub's only", name)
 		}
 		if strings.Contains(said, "Name any other platform, which shows as not tracked") || strings.Contains(said, "--platform names any other platform") {
 			t.Errorf("%s still says every other platform is untracked", name)
