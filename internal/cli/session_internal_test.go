@@ -18,6 +18,8 @@ func TestPrintableDropsControlAndFormatCharacters(t *testing.T) {
 		{"‮evil", "evil"},
 		{"zero​width", "zerowidth"},
 		{"c1\u009bcontrol", "c1control"},
+		{"\U0001F469\u200d\U0001F4BB", "\U0001F469\u200d\U0001F4BB"}, // one emoji of two
+		{"\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"}, // a Persian word
 	} {
 		if got := printable(c.in); got != c.want {
 			t.Errorf("printable(%q) = %q, want %q", c.in, got, c.want)

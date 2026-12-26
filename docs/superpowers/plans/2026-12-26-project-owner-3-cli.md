@@ -57,7 +57,7 @@ func (c *Client) ClaimMilestone(ctx context.Context, slug string, milestone int,
 
 - [ ] Tests first, in `client_test.go`, each seen failing:
   - it posts `{"milestone":2,"anyway":false}` to `/api/projects/wish-reminders/claim`, and `true` with `anyway`; the slug is escaped;
-  - it decodes every field, a null owner too, and keeps `Raw`;
+  - it decodes every field, and keeps `Raw`; the command's "done and nobody's" case covers a null owner;
   - statuses: 401 `ErrUnauthorized`; 404 `not_found` `ErrProjectNotFound`; 404 `milestone_not_found` `ErrMilestoneNotFound`; a 404 with neither code, and 500, a `*StatusError`; 422 a `*ValidationError`.
 - [ ] `ClaimMilestone`, with `claimNotFound` telling the two 404s apart, and `projectStatusError` for every other status.
 - [ ] Break check, checks, commit: `feat: the client claims a milestone`.
@@ -108,6 +108,7 @@ Built with the commands they document: the claim's page in Task 2, `status`'s pa
 - The plan was reviewed by a Fable reviewer before Task 2. Taken: the line for a done milestone claimed with `--anyway` (added to the spec); each help page lands with its command; no field that nothing reads (`ProjectOwner`, `OwnOwner`); one number check shared with `spec`; UTC tests with an offset timestamp.
 - Not taken: refusing a 200 whose body is `{}`. Only the login checks a 200's fields, since it stores them.
 - The final review read `origin/main..21370b8`. Taken: `cadre status` printed names and titles raw, so a title could forge an `Owner:` line (older than this branch, fixed here); the claim's slug is made printable too; the help says a done milestone changes nothing; one line for a missing milestone.
+- Its last round read up to `1924f94`. Taken: `printable` keeps the joiners of emoji, Persian and Indic text, and a login lookup's failure prints no control character (older than this branch, found by the security layer).
 - The CLI infers "done" from the answer (nobody's, or kept despite `--anyway`), which holds for today's server. A `done` field in the answer would say it outright.
 - The since of a milestone that follows its project is the project's owner's, as the server gives it.
 

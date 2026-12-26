@@ -190,9 +190,13 @@ func (s *session) unauthorizedLine() string {
 }
 
 // printable is text without control or format characters, such as an escape sequence's ESC or a bidi override, so
-// text a server sent can't drive the terminal or reorder what it shows.
+// text a server sent can't drive the terminal or reorder what it shows. It keeps the two joiners that emoji, Persian
+// and Indic text are written with, which do neither.
 func printable(text string) string {
 	return strings.Map(func(r rune) rune {
+		if r == '\u200c' || r == '\u200d' {
+			return r
+		}
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
