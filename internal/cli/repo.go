@@ -417,8 +417,7 @@ func commitText(b *api.StoreBuild) string {
 	if b.Commit == nil || *b.Commit == "" {
 		return ""
 	}
-	commit := oneLine(*b.Commit)
-	return " · commit " + commit[:min(7, len(commit))]
+	return " · commit " + shortCommit(*b.Commit)
 }
 
 // targetState is what show says about a target: its name if it has one, its settings as `key value` pairs sorted by
@@ -500,8 +499,7 @@ func lastDeployText(d *api.LastDeploy) string {
 	case d.Commit == nil:
 		return "last deploy " + d.DeployedAt.UTC().Format("Jan 2") + " (commit unknown)"
 	default:
-		commit := oneLine(*d.Commit)
-		return "last deploy " + d.DeployedAt.UTC().Format("Jan 2") + " (" + commit[:min(7, len(commit))] + ")"
+		return "last deploy " + d.DeployedAt.UTC().Format("Jan 2") + " (" + shortCommit(*d.Commit) + ")"
 	}
 }
 

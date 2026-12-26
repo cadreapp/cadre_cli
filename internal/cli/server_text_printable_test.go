@@ -1,6 +1,8 @@
 package cli_test
 
 import (
+	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -112,5 +114,74 @@ func TestDeployNamesTheCheckoutItWantsWithoutControlCharacters(t *testing.T) {
 	}
 	if want := "This folder isn't a checkout of a  b/x. Run cadre deploy in one.\n"; r.h.errb.String() != want {
 		t.Errorf("stderr = %q\nwant     %q", r.h.errb, want)
+	}
+}
+
+// hostileName is hostileField's text, decoded.
+const hostileName = "a\x1b\u202eb"
+
+func TestDeployRefusalsPrintServerTextWithoutControlCharacters(t *testing.T) {
+	const loops = ": too many levels of symbolic links\n"
+	for _, c := range []struct {
+		name  string
+		args  []string
+		setUp func(r *vercelRig)
+		want  func(r *vercelRig) string
+	}{
+		{"an app the repo no longer has", []string{"--app", "web"},
+			func(r *vercelRig) { r.resolves = map[string]string{"web": hostileName} },
+			func(*vercelRig) string { return "colette-api has no app a  b. Its apps: admin, web.\n" }},
+		{"a repo gone since it was read", []string{"--app", "web"},
+			func(r *vercelRig) {
+				r.name = hostileName
+				r.next = func(w http.ResponseWriter) { writeJSON(w, 404, `{"error":"repository_not_found"}`) }
+			},
+			func(r *vercelRig) string { return "No repo a  b on " + r.srv.URL + ".\n" }},
+		{"a folder that can't be read", []string{"--app", "web"},
+			func(r *vercelRig) {
+				r.app("web").dir = hostileName + "\nDeployed"
+				r.link(hostileName+"\nDeployed", hostileName+"\nDeployed")
+			},
+			func(r *vercelRig) string { return "stat " + r.clone + "/a  b Deployed" + loops }},
+		{"a .vercelignore that can't be read", []string{"--app", "web"},
+			func(r *vercelRig) {
+				r.app("web").dir = hostileName + "\nDeployed"
+				if err := os.Mkdir(r.folder(hostileName+"\nDeployed"), 0o755); err != nil {
+					r.t.Fatal(err)
+				}
+				r.link(hostileName+"\nDeployed/.vercelignore", ".vercelignore")
+			},
+			func(r *vercelRig) string { return "stat " + r.clone + "/a  b Deployed/.vercelignore" + loops }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newVercelRig(t)
+			c.setUp(r)
+
+			r.assertVercelRefused(r.deploy(c.args...), c.want(r))
+		})
+	}
+}
+
+// The file is project pull's, so its slug is the server's text.
+func TestProjectUpdatePrintsTheFilesSlugWithoutControlCharacters(t *testing.T) {
+	file := writeSpec(t, hostileField.Replace(`{"slug":"X","version":1}`))
+	for _, c := range []struct {
+		status     int
+		body, want string
+	}{
+		{404, `{"error":"not_found"}`, "No project ab on SERVER.\n"},
+		{409, `{"error":"project_archived"}`, "ab is archived. Run cadre project unarchive ab first.\n"},
+		{409, `{"error":"project_changed","version":5}`, "ab changed since you pulled it (version 1, now 5). Pull it again.\n"},
+	} {
+		var got statusRequest
+		srv := statusServer(t, c.status, c.body, &got)
+		h := newHarness(t, srv, colette(), nil)
+
+		if code := cli.Run([]string{"project", "update", file}, h.deps); code != 1 {
+			t.Errorf("%s: code = %d, want 1", c.body, code)
+		}
+		if want := strings.Replace(c.want, "SERVER", srv.URL, 1); h.errb.String() != want {
+			t.Errorf("%s: stderr = %q\nwant %q", c.body, h.errb, want)
+		}
 	}
 }

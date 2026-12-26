@@ -103,16 +103,17 @@ func updateProject(ctx context.Context, s *session, args []string) int {
 		fmt.Fprintf(s.env.Stderr, "%s has no slug.\n", args[0])
 		return 1
 	}
+	slug := printable(file.Slug) // the file is project pull's, so its text is the server's
 	updated, err := s.client.UpdateProject(ctx, file.Slug, body)
 	var changed *api.ProjectChangedError
 	switch {
 	case errors.Is(err, api.ErrProjectNotFound):
-		return s.projectNotFound(file.Slug)
+		return s.projectNotFound(slug)
 	case errors.Is(err, api.ErrProjectArchived):
-		fmt.Fprintf(s.env.Stderr, "%s is archived. Run cadre project unarchive %s first.\n", file.Slug, file.Slug)
+		fmt.Fprintf(s.env.Stderr, "%s is archived. Run cadre project unarchive %s first.\n", slug, slug)
 		return 1
 	case errors.As(err, &changed):
-		fmt.Fprintf(s.env.Stderr, "%s changed since you pulled it (version %d, now %d). Pull it again.\n", file.Slug, file.Version, changed.Version)
+		fmt.Fprintf(s.env.Stderr, "%s changed since you pulled it (version %d, now %d). Pull it again.\n", slug, file.Version, changed.Version)
 		return 1
 	case err != nil:
 		return s.failAPI(err)

@@ -83,3 +83,15 @@ func TestStdoutIsATerminalOnlyWhenItIsACharacterDevice(t *testing.T) {
 		}
 	}
 }
+
+// An error can hold what a git host said, over several lines.
+func TestFailPrintsNoControlCharactersButKeepsLines(t *testing.T) {
+	var errb strings.Builder
+
+	if code := fail(Env{Stderr: &errb}, errors.New("Could not fetch origin: no \x1b[2Jac\u202ecess\r\n\tfatal")); code != 1 {
+		t.Errorf("code = %d", code)
+	}
+	if want := "Could not fetch origin: no [2Jaccess\n\tfatal\n"; errb.String() != want {
+		t.Errorf("stderr = %q, want %q", errb.String(), want)
+	}
+}

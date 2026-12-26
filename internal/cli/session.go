@@ -197,6 +197,11 @@ func printable(text string) string {
 	return withoutControls(text, joiners)
 }
 
+// printableLines is printable for a text of several lines: it keeps new lines and tabs.
+func printableLines(text string) string {
+	return withoutControls(text, joiners+"\n\t")
+}
+
 // joiners are the zero width non-joiner and the zero width joiner.
 const joiners = "\u200c\u200d"
 
@@ -217,7 +222,7 @@ func withoutControls(text, kept string) string {
 // new lines and tabs; a pipe or a file gets it byte for byte.
 func (s *session) printStored(text string) {
 	if s.env.stdoutIsTerminal() {
-		text = withoutControls(text, joiners+"\n\t")
+		text = printableLines(text)
 	}
 	fmt.Fprint(s.env.Stdout, text)
 }
@@ -242,7 +247,8 @@ func tryAgain(after time.Duration) string {
 	return fmt.Sprintf("Try again in %s.", after)
 }
 
+// fail prints err to stderr and returns exit code 1. The error can hold outside text, such as what a git host said.
 func fail(env Env, err error) int {
-	fmt.Fprintln(env.Stderr, err)
+	fmt.Fprintln(env.Stderr, printableLines(err.Error()))
 	return 1
 }
