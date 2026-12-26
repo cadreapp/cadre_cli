@@ -6,7 +6,10 @@
     "security-audit@cadre": true,
     "cadre@cadre": true,
     "gopls-lsp@claude-plugins-official": true,
-    "go-backend-skills@anthropic-plugin-directory": true
+    "go-backend-skills@anthropic-plugin-directory": true,
+    "vercel@claude-plugins-official": true,
+    "design@knowledge-work-plugins": true,
+    "mattpocock-skills@claude-plugins-official": true
   },
   "extraKnownMarketplaces": {
     "cadre": {
@@ -15,6 +18,12 @@
         "repo": "cadreapp/cadre_marketplace"
       },
       "autoUpdate": true
+    },
+    "knowledge-work-plugins": {
+      "source": {
+        "source": "github",
+        "repo": "anthropics/knowledge-work-plugins"
+      }
     }
   }
 }
