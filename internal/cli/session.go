@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 	"unicode"
@@ -193,8 +194,21 @@ func (s *session) unauthorizedLine() string {
 // text a server sent can't drive the terminal or reorder what it shows. It keeps the two joiners that emoji, Persian
 // and Indic text are written with, which do neither.
 func printable(text string) string {
+	return withoutControls(text, joiners)
+}
+
+// printableLines is printable for a text of several lines: it keeps new lines and tabs.
+func printableLines(text string) string {
+	return withoutControls(text, joiners+"\n\t")
+}
+
+// joiners are the zero width non-joiner and the zero width joiner.
+const joiners = "\u200c\u200d"
+
+// withoutControls is text without control or format characters, but for those in kept.
+func withoutControls(text, kept string) string {
 	return strings.Map(func(r rune) rune {
-		if r == '\u200c' || r == '\u200d' {
+		if strings.ContainsRune(kept, r) {
 			return r
 		}
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
@@ -202,6 +216,27 @@ func printable(text string) string {
 		}
 		return r
 	}, text)
+}
+
+// printStored prints a document the server stored, such as a spec, to stdout. A terminal gets it printable, with its
+// new lines and tabs; a pipe or a file gets it byte for byte.
+func (s *session) printStored(text string) {
+	if s.env.stdoutIsTerminal() {
+		text = printableLines(text)
+	}
+	fmt.Fprint(s.env.Stdout, text)
+}
+
+func (e Env) stdoutIsTerminal() bool {
+	if e.StdoutTerminal != nil {
+		return e.StdoutTerminal()
+	}
+	file, ok := e.Stdout.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // tryAgain says when to retry, or only that it can be retried when the server did not say.
@@ -212,7 +247,8 @@ func tryAgain(after time.Duration) string {
 	return fmt.Sprintf("Try again in %s.", after)
 }
 
+// fail prints err to stderr and returns exit code 1. The error can hold outside text, such as what a git host said.
 func fail(env Env, err error) int {
-	fmt.Fprintln(env.Stderr, err)
+	fmt.Fprintln(env.Stderr, printableLines(err.Error()))
 	return 1
 }

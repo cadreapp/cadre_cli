@@ -81,7 +81,7 @@ func sendAccount(ctx context.Context, s *session, platform, noun, name, token st
 		fmt.Fprint(s.env.Stdout, string(added.Raw))
 		return 0
 	}
-	fmt.Fprintln(s.env.Stdout, connected(added))
+	fmt.Fprintln(s.env.Stdout, printable(connected(added)))
 	return 0
 }
 
@@ -116,7 +116,7 @@ func removeAccount(ctx context.Context, s *session, platform, noun, name string)
 		fmt.Fprint(s.env.Stdout, string(removed.Raw))
 		return 0
 	}
-	fmt.Fprintf(s.env.Stdout, "Removed the %s %s %s.\n", displayName(platform), noun, removed.Name)
+	fmt.Fprintf(s.env.Stdout, "Removed the %s %s %s.\n", displayName(platform), noun, printable(removed.Name))
 	return 0
 }
 
@@ -134,7 +134,7 @@ func (s *session) accountFailure(err error, platform, noun, name string) int {
 	var forbidden *api.ForbiddenError
 	switch {
 	case errors.As(err, &forbidden):
-		fmt.Fprintln(s.env.Stderr, forbidden.Error())
+		fmt.Fprintln(s.env.Stderr, printable(forbidden.Error()))
 	case errors.Is(err, api.ErrTokenRefused):
 		fmt.Fprint(s.env.Stderr, tokenRefused(platform, name))
 	case errors.Is(err, api.ErrOrgNotFound):
@@ -146,7 +146,7 @@ func (s *session) accountFailure(err error, platform, noun, name string) int {
 	case errors.Is(err, api.ErrPlatformUnreachable):
 		fmt.Fprintf(s.env.Stderr, "Cadre couldn't reach %s. Try again in a minute.\n", display)
 	case errors.As(err, &inUse):
-		fmt.Fprintf(s.env.Stderr, "%s still reads %s. %s\n", name, strings.Join(inUse.Repos, ", "), inUseAdvice(platform))
+		fmt.Fprintf(s.env.Stderr, "%s still reads %s. %s\n", name, joinNames(inUse.Repos), inUseAdvice(platform))
 	default:
 		return s.failAPI(err)
 	}

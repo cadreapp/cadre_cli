@@ -128,7 +128,8 @@ is the first milestone's first repo.
 				name:    "project pull",
 				summary: "Print a project as the JSON project update takes",
 				forms:   []string{"<slug> [-o <file>]"},
-				about:   "The file has the version and milestone numbers that update needs.",
+				about: `The file has the version and milestone numbers that update needs. On a
+terminal, characters that could drive it are left out.`,
 				flags: []helpRow{
 					{"-o <file>", "Write the file to <file> instead of printing it"},
 					jsonFlag,
@@ -193,7 +194,8 @@ milestone changes nothing.`,
 				summary: "Print the newest version of a milestone's spec",
 				forms:   []string{"<project>/<n> [-o <file>]"},
 				about: `<project>/<n> is a project's slug and a milestone number, such as
-wish-reminders/2. The spec comes exactly as stored.`,
+wish-reminders/2. The spec comes exactly as stored; on a terminal, characters
+that could drive it are left out.`,
 				flags: []helpRow{
 					{"-o <file>", "Write the spec to <file> instead of printing it"},
 					{"--json", "Print the answer as JSON, with the version --base takes"},

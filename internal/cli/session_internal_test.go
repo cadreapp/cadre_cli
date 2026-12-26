@@ -2,6 +2,9 @@ package cli
 
 import (
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,5 +48,50 @@ func TestFailAPIPrintsNoControlCharacters(t *testing.T) {
 	}
 	if want := "na[2Jme: is wrong\n"; errb.String() != want {
 		t.Errorf("validation: stderr = %q, want %q", errb.String(), want)
+	}
+}
+
+func TestStdoutIsATerminalOnlyWhenItIsACharacterDevice(t *testing.T) {
+	device, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0) // a character device, as a terminal is
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer device.Close()
+	file, err := os.Create(filepath.Join(t.TempDir(), "out"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	closed, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close()
+
+	for _, c := range []struct {
+		name   string
+		stdout io.Writer
+		want   bool
+	}{
+		{"a character device", device, true},
+		{"a file", file, false},
+		{"a closed file", closed, false},
+		{"not a file", &strings.Builder{}, false},
+	} {
+		if got := (Env{Stdout: c.stdout}).stdoutIsTerminal(); got != c.want {
+			t.Errorf("%s: stdoutIsTerminal() = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// An error can hold what a git host said, over several lines.
+func TestFailPrintsNoControlCharactersButKeepsLines(t *testing.T) {
+	var errb strings.Builder
+
+	if code := fail(Env{Stderr: &errb}, errors.New("Could not fetch origin: no \x1b[2Jac\u202ecess\r\n\tfatal")); code != 1 {
+		t.Errorf("code = %d", code)
+	}
+	if want := "Could not fetch origin: no [2Jaccess\n\tfatal\n"; errb.String() != want {
+		t.Errorf("stderr = %q, want %q", errb.String(), want)
 	}
 }

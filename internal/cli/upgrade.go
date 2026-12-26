@@ -121,12 +121,12 @@ func fetchBinary(ctx context.Context, env Env, gh *release.Client, latest releas
 	}
 	archive, err := gh.Download(ctx, archiveURL)
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "Could not download %s: %v\n", name, err)
+		fmt.Fprintf(env.Stderr, "Could not download %s: %s\n", name, printable(err.Error()))
 		return nil, false
 	}
 	sums, err := gh.Download(ctx, sumsURL)
 	if err != nil {
-		fmt.Fprintf(env.Stderr, "Could not download %s: %v\n", sumsName, err)
+		fmt.Fprintf(env.Stderr, "Could not download %s: %s\n", sumsName, printable(err.Error()))
 		return nil, false
 	}
 
@@ -180,7 +180,7 @@ func failGitHub(env Env, err error) int {
 		fmt.Fprintf(env.Stderr, "GitHub's limit on requests from this address is used up. %s\n", tryAgain(limited.RetryAfter))
 		return 1
 	}
-	fmt.Fprintf(env.Stderr, "Could not find the latest cadre on GitHub: %v\n", err)
+	fmt.Fprintf(env.Stderr, "Could not find the latest cadre on GitHub: %s\n", printable(err.Error()))
 	return 1
 }
 

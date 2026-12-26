@@ -154,7 +154,7 @@ func pickTargets(repo api.Repository, flags deployFlags) ([]api.Target, error) {
 	case flags.app != "":
 		i := slices.IndexFunc(candidates, func(t api.Target) bool { return appName(t) == flags.app })
 		if i < 0 {
-			return nil, fmt.Errorf("%s has no app %s. Its apps: %s.", name, flags.app, targetNames(candidates))
+			return nil, fmt.Errorf("%s has no app %s. Its apps: %s.", name, oneLine(flags.app), targetNames(candidates))
 		}
 		return candidates[i : i+1], nil
 	case flags.all && onSeveralPlatforms(candidates):
@@ -316,7 +316,7 @@ func checkCheckout(ctx context.Context, d *deployment) error {
 // notACheckout is the refusal for git.ErrNotACheckout. Any other error, such as a missing git, stays as it is.
 func (d *deployment) notACheckout(err error) error {
 	if errors.Is(err, git.ErrNotACheckout) {
-		return fmt.Errorf("This folder isn't a checkout of %s. Run cadre deploy in one.", d.repository.GitHubFullName)
+		return fmt.Errorf("This folder isn't a checkout of %s. Run cadre deploy in one.", oneLine(d.repository.GitHubFullName))
 	}
 	return err
 }
@@ -488,9 +488,12 @@ func (d *deployment) inCheckout(file string) (bool, error) {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return false, nil
 	default:
-		return false, err
+		return false, cannotRead(err)
 	}
 }
+
+// cannotRead is os.Stat's error on one line, as the path in it can come from the server.
+func cannotRead(err error) error { return errors.New(oneLine(err.Error())) }
 
 // findFly finds flyctl, then fly, which comes second as it is also Concourse's CLI, and asks it who is signed in.
 func findFly(ctx context.Context, d *deployment) error {
@@ -543,7 +546,7 @@ func (s *session) nextDeployFailure(err error, repo, app string) int {
 		fmt.Fprintf(s.env.Stderr, "%s has no app %s. Run cadre repo show %s.\n", name, oneLine(app), name)
 		return 1
 	}
-	return s.repoFailure(err, repo, "")
+	return s.repoFailure(err, oneLine(repo), "")
 }
 
 // blockedLine says what should go before a Blocked pull request: the earlier step's app or repo, with its pull request

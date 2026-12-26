@@ -192,7 +192,7 @@ func (d *deployment) isFolder(dir string) (bool, error) {
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, syscall.ENOTDIR):
 		return false, nil
 	default:
-		return false, err
+		return false, cannotRead(err)
 	}
 }
 

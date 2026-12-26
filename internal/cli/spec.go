@@ -140,7 +140,7 @@ func pullSpec(ctx context.Context, s *session, slug string, number int, output s
 	case s.asJSON:
 		fmt.Fprint(s.env.Stdout, string(pulled.Raw))
 	case output == "":
-		fmt.Fprint(s.env.Stdout, *pulled.Spec)
+		s.printStored(*pulled.Spec)
 	}
 	return 0
 }
@@ -169,6 +169,6 @@ func pushSpec(ctx context.Context, s *session, slug string, number int, file, ba
 		fmt.Fprint(s.env.Stdout, string(pushed.Raw))
 		return 0
 	}
-	fmt.Fprintf(s.env.Stdout, "Pushed the spec of %s/%d: %s\n", pushed.Slug, pushed.Milestone, pushed.URL)
+	fmt.Fprintf(s.env.Stdout, "Pushed the spec of %s/%d: %s\n", printable(pushed.Slug), pushed.Milestone, printable(pushed.URL))
 	return 0
 }

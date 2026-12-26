@@ -2361,11 +2361,12 @@ func TestRepoShow(t *testing.T) {
 
 func TestRepoShowLastDeploy(t *testing.T) {
 	for name, tc := range map[string]struct{ lastDeploy, want string }{
-		"a commit":         {`,"last_deploy":{"commit":"4370c48d1f0e9a3b5c6d7e8f90a1b2c3d4e5f607","deployed_at":"2026-11-03T14:05:00Z"}`, "last deploy Nov 3 (4370c48)"},
-		"no commit":        {`,"last_deploy":{"commit":null,"deployed_at":"2026-11-03T14:05:00Z"}`, "last deploy Nov 3 (commit unknown)"},
-		"null":             {`,"last_deploy":null`, "no deploy seen yet"},
-		"key absent":       {``, "no deploy seen yet"},
-		"dates are in UTC": {`,"last_deploy":{"commit":null,"deployed_at":"2026-11-03T23:30:00-05:00"}`, "last deploy Nov 4 (commit unknown)"},
+		"a commit":          {`,"last_deploy":{"commit":"4370c48d1f0e9a3b5c6d7e8f90a1b2c3d4e5f607","deployed_at":"2026-11-03T14:05:00Z"}`, "last deploy Nov 3 (4370c48)"},
+		"cut by characters": {`,"last_deploy":{"commit":"abcdefé1","deployed_at":"2026-11-03T14:05:00Z"}`, "last deploy Nov 3 (abcdefé)"},
+		"no commit":         {`,"last_deploy":{"commit":null,"deployed_at":"2026-11-03T14:05:00Z"}`, "last deploy Nov 3 (commit unknown)"},
+		"null":              {`,"last_deploy":null`, "no deploy seen yet"},
+		"key absent":        {``, "no deploy seen yet"},
+		"dates are in UTC":  {`,"last_deploy":{"commit":null,"deployed_at":"2026-11-03T23:30:00-05:00"}`, "last deploy Nov 4 (commit unknown)"},
 	} {
 		var got linkRequest
 		body := `{"name":"colette-api","github_full_name":"colette-club/colette-api","targets":[{"platform":"fly","settings":{"app":"colette-api-prod"},"tracked":true,"account":"colette"` + tc.lastDeploy + `}]}`
@@ -4755,6 +4756,8 @@ func TestRepoShowMobileAppBuildCommit(t *testing.T) {
 			"    Google Play   1.8.15 (6188) public since Nov 2, 09:40 · k\n"},
 		"short commit": {`{"version":"1.8.15","build_number":6188,"since":"2026-11-02T09:40:00Z","tag":null,"commit":"da6"}`,
 			"    Google Play   1.8.15 (6188) public since Nov 2, 09:40 · commit da6 · k\n"},
+		"commit cut by characters": {`{"version":"1.8.15","build_number":6188,"since":"2026-11-02T09:40:00Z","tag":null,"commit":"abcdefé1"}`,
+			"    Google Play   1.8.15 (6188) public since Nov 2, 09:40 · commit abcdefé · k\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got linkRequest
