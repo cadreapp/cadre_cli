@@ -756,6 +756,21 @@ func TestAServerThatCannotAnswerStopsTheCommand(t *testing.T) {
 	}
 }
 
+// A certificate refused can name hosts in its error, and an attacker writes those names.
+func TestAServerThatCannotAnswerPrintsNoControlCharacter(t *testing.T) {
+	inCloneOfColetteAPI(t)
+	f := newFakeCadre(t, answerMe)
+	h := pickHarness(t, f, withLogins("colette", "northwind"), nil)
+	h.deps.HTTP = &http.Client{Transport: failingWith{errors.New("valid for \x1b[2Jevil\r\nOwner: mallory\u202e")}}
+
+	if code := cli.Run([]string{"whoami"}, h.deps); code != 1 {
+		t.Errorf("code = %d, want 1", code)
+	}
+	if want := ": valid for [2JevilOwner: mallory\n"; !strings.HasSuffix(h.errb.String(), want) || strings.Count(h.errb.String(), "\n") != 1 {
+		t.Errorf("stderr = %q, want one line ending %q", h.errb, want)
+	}
+}
+
 func TestAKeyRefusedBeatsAServerThatCannotAnswer(t *testing.T) {
 	inCloneOfColetteAPI(t)
 	f := newFakeCadre(t, followedBy(t, nil, []string{"northwind.cadre.test"}))
