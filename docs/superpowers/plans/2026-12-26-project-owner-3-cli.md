@@ -22,7 +22,7 @@
 
 | File | Change |
 |---|---|
-| `internal/api/client.go` | `Owner`, `Claimed`, `ClaimMilestone`; `Owner` on `ProjectStatus`, `Owner` and `OwnOwner` on `MilestoneStatus` |
+| `internal/api/client.go` | `Owner`, `Claimed`, `ClaimMilestone`; `Owner` on `ProjectStatus` and `MilestoneStatus` |
 | `internal/cli/project.go` | `project claim`: its flags, call and sentences |
 | `internal/cli/status.go` | the owner lines |
 | `internal/cli/help_commands.go` | the command's page; `status`'s; the `project` group's summary |
@@ -47,7 +47,6 @@ type Claimed struct {
 	Claimed        string `json:"claimed"` // project, milestone or nothing
 	Yours          bool   `json:"yours"`
 	UnderWay       bool   `json:"under_way"`
-	ProjectOwner   *Owner `json:"project_owner"`
 	MilestoneOwner *Owner `json:"milestone_owner"`
 	Raw            []byte `json:"-"`
 }
@@ -57,16 +56,16 @@ func (c *Client) ClaimMilestone(ctx context.Context, slug string, milestone int,
 
 - [ ] Tests first, in `client_test.go`, each seen failing:
   - it posts `{"milestone":2,"anyway":false}` to `/api/projects/wish-reminders/claim`, and `true` with `anyway`; the slug is escaped;
-  - it decodes every field, both owners null too, and keeps `Raw`;
+  - it decodes every field, a null owner too, and keeps `Raw`;
   - statuses: 401 `ErrUnauthorized`; 404 `not_found` `ErrProjectNotFound`; 404 `milestone_not_found` `ErrMilestoneNotFound`; a 404 with neither code, and 500, a `*StatusError`; 422 a `*ValidationError`.
-- [ ] `ClaimMilestone`, with `claimStatusError` telling the two 404s apart and handing every other status to `projectStatusError`.
+- [ ] `ClaimMilestone`, with `claimNotFound` telling the two 404s apart, and `projectStatusError` for every other status.
 - [ ] Break check, checks, commit: `feat: the client claims a milestone`.
 
 ## Task 2: the command
 
-`runClaim` takes `--anyway` (`splitBoolFlag`) and `--milestone` (`takeFlag`), then runs `project claim` with one argument, the slug. `milestoneNumber(text) (int, bool)` accepts a whole number from 1 written plainly: not `02`, `+2` or `2x`.
+`runClaim` takes `--anyway` (`splitBoolFlag`) and `--milestone` (`takeFlag`), then runs `project claim` with one argument, the slug. `parseMilestoneNumber(text) (int, bool)`, which `parseSpecRef` shares, accepts a whole number from 1 written plainly: not `02`, `+2` or `2x`. The command's help page comes with it.
 
-`claimText(claimed api.Claimed) string` is the spec's table:
+`claimText(claimed api.Claimed, anyway bool) string` is the spec's table:
 
 | Answer | Text |
 |---|---|
@@ -75,18 +74,19 @@ func (c *Client) ClaimMilestone(ctx context.Context, slug string, milestone int,
 | otherwise, `yours` | `You already own milestone <n> of <slug>.` |
 | otherwise, no owner | `Milestone <n> of <slug> is done, and nobody owns it.` |
 | otherwise, under way | `<email> owns milestone <n> of <slug> since <date>; it's under way, so it stays theirs.` |
+| otherwise, claimed with `--anyway` | `<email> owns milestone <n> of <slug> since <date>; it's done, so it stays theirs.` |
 | otherwise | `<email> owns milestone <n> of <slug> since <date>.` |
 
-- [ ] Tests first, in `commands_test.go`: one case per row, each with the whole output; the project claimed while someone else keeps the milestone; `--anyway` sent; `--json` prints the body as received; a since late in the evening UTC keeps its UTC day; an email holding an escape sequence prints without it; `No project …` and `No milestone …` with exit 1; a 422 and a refused key; an older server's 404; usage errors (no slug, no `--milestone`, a value missing, `0`, `-1`, `02`, `+2`, `2x`, given twice, an extra argument), none reaching the server; not signed in.
-- [ ] `runClaim`, `claimMilestone`, `claimText`, `ownerLine`.
+- [ ] Tests first, in `project_claim_test.go`: one case per row, each with the whole output; the project claimed while someone else keeps the milestone; `--anyway` sent; `--json` prints the body as received; a since late in the evening UTC keeps its UTC day; an email holding an escape sequence prints without it; `No project …` and `No milestone …` with exit 1; a 422 and a refused key; an older server's 404; usage errors (no slug, no `--milestone`, a value missing, `0`, `-1`, `02`, `+2`, `2x`, given twice, an extra argument), none reaching the server; not signed in.
+- [ ] `runClaim`, `claimMilestone`, `claimText`, `milestoneOwnerText`.
 - [ ] Break check, checks, commit: `feat: cadre project claim`.
 
 ## Task 3: owners in `cadre status <slug>`
 
-Under the header, `Owner: <email> since <date>`, and nothing for a project nobody owns. Under a milestone's title, `    Owner: <email> since <date>` when its own owner is another person than the project's, or `    Owner: nobody` when it is fixed to nobody and the project has an owner.
+Under the header, before `Design not validated` and `Next:`, `Owner: <email> since <date>`, and nothing for a project nobody owns. Under a milestone's title, `    Owner: <email> since <date>` when its own owner is another person than the project's, or `    Owner: nobody` when it is fixed to nobody and the project has an owner.
 
-- [ ] Tests first, in `status_test.go`: the project's owner; a milestone that follows it, one fixed to the same person, one to another, one to nobody; a project nobody owns, with a milestone of its own owner, and one fixed to nobody; an older server, which sends no owner, prints as today. `client_test.go`: the three fields decode.
-- [ ] `ownerText` and `ownOwnerText`.
+- [ ] Tests first, in `status_owner_test.go`: the project's owner; a milestone that follows it, one fixed to the same person, one to another, one to nobody; a project nobody owns, with a milestone of its own owner, and one fixed to nobody; an older server, which sends no owner, prints as today. `client_test.go`: both owners decode.
+- [ ] `samePerson`, `ownerText` and `sinceDay`; the `status` help page.
 - [ ] Break check, checks, commit: `feat: cadre status names a project's owner and its milestones'`.
 
 ## Task 4: help and README
@@ -100,7 +100,11 @@ Under the header, `Owner: <email> since <date>`, and nothing for a project nobod
 - [ ] A full review with the review companion: each changed file against each skill, its test runner and security layer, and an independent reviewer. Fix every finding, minors included.
 - [ ] Break check "Before the PR".
 
-**Rulings and reviewed commits:** recorded here.
+**Rulings and reviewed commits:**
+
+- The plan was reviewed by a Fable reviewer before Task 2. Taken: the line for a done milestone claimed with `--anyway` (added to the spec); each help page lands with its command; no field that nothing reads (`ProjectOwner`, `OwnOwner`); one number check shared with `spec`; UTC tests with an offset timestamp.
+- Not taken: refusing a 200 whose body is `{}`. Every command here trusts the shape of a 200, and one check in one command would hide that.
+- The since of a milestone that follows its project is the project's owner's, as the server gives it.
 
 ## Task 6: the pull request
 

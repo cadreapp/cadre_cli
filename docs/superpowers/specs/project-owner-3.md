@@ -49,10 +49,11 @@ Answer: `{"slug", "milestone", "claimed": "project" | "milestone" | "nothing", "
   | `nothing`, `yours` | You already own milestone `<n>` of `<slug>`. |
   | not `yours`, `under_way` | `<email>` owns milestone `<n>` of `<slug>` since `<date>`; it's under way, so it stays theirs. |
   | not `yours`, not `under_way` | `<email>` owns milestone `<n>` of `<slug>` since `<date>`. |
+  | the same, claimed with `--anyway`: it is done | `<email>` owns milestone `<n>` of `<slug>` since `<date>`; it's done, so it stays theirs. |
   | not `yours`, no `milestone_owner`: it is done | Milestone `<n>` of `<slug>` is done, and nobody owns it. |
 
   `<date>` is written as `cadre status` writes a deploy's, `Dec 24` in UTC. It exits 0 whoever owns the milestone. `--json` prints the server's answer. `No project <slug> on <server>.` and `No milestone <slug>/<n> on <server>.` as `pr link` prints them. Help, README and help tests follow.
-- `cadre status <slug>`'s text output names the project's owner, and a milestone's own owner when that is another person than the project's, or nobody. It says nothing for a project nobody owns.
+- `cadre status <slug>`'s text output names the project's owner, and a milestone's own owner when that is another person than the project's, or nobody. A project nobody owns gets no line of its own; a milestone of it that someone owns still does.
 - Released as the next minor version.
 
 ## cadre_marketplace: the skill
