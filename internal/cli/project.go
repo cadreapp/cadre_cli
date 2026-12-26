@@ -217,7 +217,7 @@ func milestoneOwnerText(claimed api.Claimed, anyway bool) string {
 		stays = "; it's done, so it stays theirs"
 	}
 	return fmt.Sprintf("%s owns milestone %d of %s since %s%s.\n",
-		printable(owner.Email), claimed.Milestone, claimed.Slug, owner.Since.UTC().Format("Jan 2"), stays)
+		printable(owner.Email), claimed.Milestone, claimed.Slug, sinceDay(owner), stays)
 }
 
 func (s *session) projectNotFound(slug string) int {

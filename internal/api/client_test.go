@@ -1515,6 +1515,21 @@ func TestStatusMapsUnauthorized(t *testing.T) {
 
 const projectStatusBody = `{"slug":"wish-reminders","name":"Wish reminders","group":"active","deployed":1,"total":4,"next_step":null,"milestones":[{"number":2,"title":"Set a reminder in the app","state":"can_deploy","state_label":"Can deploy","current":true,"steps":[{"repo":"colette-api","app":null,"pull_requests":[{"number":418,"url":"https://github.com/colette-club/colette-api/pull/418","title":"Add reminders","status":"merged","status_label":"Merged"}]},{"repo":"club-mobile","app":"ios","pull_requests":[]}],"next_step":{"text":"Deploy colette-api","meta":"","pull_requests":[]}}]}`
 
+func TestProjectStatusDecodesOwners(t *testing.T) {
+	c := newClient(t, reply(http.StatusOK, `{"slug":"w","owner":{"email":"ada@colette.club","since":"2026-12-16T09:30:00Z"},"milestones":[{"number":1,"owner":{"email":"theo@colette.club","since":"2026-12-24T22:15:00Z"}},{"number":2,"owner":null}]}`))
+	got, err := c.ProjectStatus(context.Background(), "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Owner == nil || *got.Owner != (api.Owner{Email: "ada@colette.club", Since: time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)}) {
+		t.Errorf("owner = %+v", got.Owner)
+	}
+	first, second := got.Milestones[0], got.Milestones[1]
+	if first.Owner == nil || *first.Owner != (api.Owner{Email: "theo@colette.club", Since: time.Date(2026, 12, 24, 22, 15, 0, 0, time.UTC)}) || second.Owner != nil {
+		t.Errorf("milestone owners = %+v, %+v", first.Owner, second.Owner)
+	}
+}
+
 func TestProjectStatusEscapesTheSlugAndMapsNotFound(t *testing.T) {
 	var paths []string
 	c := newClient(t, func(w http.ResponseWriter, r *http.Request) {

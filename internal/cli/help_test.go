@@ -649,6 +649,29 @@ func TestStatusDesignWarningIsDocumented(t *testing.T) {
 	}
 }
 
+// The help and the README both say whose a milestone can become, and that cadre status names owners.
+func TestOwnersAreDocumentedInStep(t *testing.T) {
+	srv, _ := helpServer(t)
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		command []string
+		want    string
+	}{
+		{[]string{"project", "claim"}, "takes it over, unless it is under way or done: it then stays theirs"},
+		{[]string{"status"}, "prints its owner and its milestones, each with its state, its owner when it isn't the project's, its PRs in deploy order and its next step."},
+	} {
+		help := helpFor(t, srv, append([]string{"help"}, c.command...)...)
+		for name, text := range map[string]string{"help": help, "README": string(readme)} {
+			if !strings.Contains(squashed(text), c.want) {
+				t.Errorf("%s of %q doesn't say %q", name, c.command, c.want)
+			}
+		}
+	}
+}
+
 // The help and the README both say login names the key after this computer.
 func TestLoginNamesTheKeyIsDocumented(t *testing.T) {
 	srv, _ := helpServer(t)

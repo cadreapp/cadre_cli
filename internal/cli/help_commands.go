@@ -86,9 +86,9 @@ organization's Keys page until it is revoked or expires.`,
 				summary: "Show what can deploy now and what is next",
 				forms:   []string{"[<project>]"},
 				about: `Prints what can deploy now and each active project's current milestone and
-next step. With a project, prints its milestones, each with its state, its PRs
-in deploy order and its next step. Both say when a project's design isn't
-validated.`,
+next step. With a project, prints its owner and its milestones, each with its
+state, its owner when it isn't the project's, its PRs in deploy order and its
+next step. Both say when a project's design isn't validated.`,
 				flags:    []helpRow{{"--json", "Print the server's answer as JSON"}},
 				examples: []string{"cadre status", "cadre status wish-reminders"},
 			},

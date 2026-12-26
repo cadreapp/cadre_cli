@@ -200,8 +200,8 @@ func pad(text string, width int) string {
 	return text + strings.Repeat(" ", max(0, width-utf8.RuneCountInString(text)))
 }
 
-// projectStatusText is the project's header, a line when its design isn't validated, and its next step, then each
-// milestone with its steps.
+// projectStatusText is the project's header, its owner, a line when its design isn't validated, and its next step, then
+// each milestone with its steps, and with its owner when that isn't the project's.
 func projectStatusText(project api.ProjectStatus) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s · %d of %d deployed", project.Name, project.Deployed, project.Total)
@@ -212,6 +212,9 @@ func projectStatusText(project api.ProjectStatus) string {
 		b.WriteString(" · Archived")
 	}
 	b.WriteString("\n")
+	if project.Owner != nil {
+		fmt.Fprintf(&b, "Owner: %s\n", ownerText(project.Owner))
+	}
 	if designPending(project.Design) {
 		fmt.Fprintf(&b, "Design not validated · %d of %d approvals\n", project.Design.Approvals, project.Design.Required)
 	}
@@ -223,6 +226,9 @@ func projectStatusText(project api.ProjectStatus) string {
 	}
 	for _, m := range project.Milestones {
 		fmt.Fprintf(&b, "%d · %s  %s\n", m.Number, m.Title, m.StateLabel)
+		if !samePerson(m.Owner, project.Owner) {
+			fmt.Fprintf(&b, "    Owner: %s\n", ownerText(m.Owner))
+		}
 		for _, step := range m.Steps {
 			b.WriteString(stepText(step))
 		}
@@ -231,6 +237,27 @@ func projectStatusText(project api.ProjectStatus) string {
 		}
 	}
 	return b.String()
+}
+
+// samePerson is whether a and b are one person, or both nobody.
+func samePerson(a, b *api.Owner) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Email == b.Email
+}
+
+// ownerText is an owner and since when, or nobody.
+func ownerText(owner *api.Owner) string {
+	if owner == nil {
+		return "nobody"
+	}
+	return printable(owner.Email) + " since " + sinceDay(owner)
+}
+
+// sinceDay is the day someone became an owner, in UTC.
+func sinceDay(owner *api.Owner) string {
+	return owner.Since.UTC().Format("Jan 2")
 }
 
 // designPending is whether the server reports the project's design as waiting for approvals.

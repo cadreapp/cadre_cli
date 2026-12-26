@@ -224,7 +224,7 @@ type ArchivedProject struct {
 	Raw      []byte `json:"-"`
 }
 
-// Owner is who owns a milestone, and when they became its owner.
+// Owner is who owns a project or a milestone, and when they became its owner.
 type Owner struct {
 	Email string    `json:"email"`
 	Since time.Time `json:"since"`
@@ -842,24 +842,27 @@ type PullLink struct {
 	URL    string `json:"url"`
 }
 
-// ProjectStatus is what GET /api/projects/<slug>/status answers. Group is active, finished or archived. NextStep is
-// nil unless the project is active. Raw holds the response body as received.
+// ProjectStatus is what GET /api/projects/<slug>/status answers. Group is active, finished or archived. Owner is nil
+// when nobody owns the project. NextStep is nil unless it is active. Raw holds the response body as received.
 type ProjectStatus struct {
 	Slug       string            `json:"slug"`
 	Name       string            `json:"name"`
 	Group      string            `json:"group"`
 	Deployed   int               `json:"deployed"`
 	Total      int               `json:"total"`
+	Owner      *Owner            `json:"owner"`
 	NextStep   *NextStep         `json:"next_step"`
 	Design     *Design           `json:"design"`
 	Milestones []MilestoneStatus `json:"milestones"`
 	Raw        []byte            `json:"-"`
 }
 
-// MilestoneStatus is a milestone with its steps in deploy order. NextStep is nil once the milestone is done.
+// MilestoneStatus is a milestone with its steps in deploy order. Owner is the project's until the milestone has its
+// own, and nil when nobody owns it. NextStep is nil once the milestone is done.
 type MilestoneStatus struct {
 	MilestoneState
 	Current  bool         `json:"current"` // the first milestone not done
+	Owner    *Owner       `json:"owner"`
 	Steps    []StepStatus `json:"steps"`
 	NextStep *NextStep    `json:"next_step"`
 }
