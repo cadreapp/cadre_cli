@@ -184,9 +184,9 @@ func (v *vercelDeployment) call(ctx context.Context, app vercelApp, args ...stri
 	return c
 }
 
-// said is what vercel printed or, when it printed nothing, how it ended.
+// said is what vercel printed, without what could drive the terminal, or, when it printed nothing, how it ended.
 func (c *vercelCall) said() string {
-	if printed := strings.TrimRight(c.printed.String(), " \t\r\n"); printed != "" || c.err == nil {
+	if printed := strings.TrimRight(printableLines(c.printed.String()), " \t\n"); printed != "" || c.err == nil {
 		return printed
 	}
 	return c.err.Error()

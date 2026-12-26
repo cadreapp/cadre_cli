@@ -185,3 +185,35 @@ func TestProjectUpdatePrintsTheFilesSlugWithoutControlCharacters(t *testing.T) {
 		}
 	}
 }
+
+// hostileVercel fails at $FAKE_VERCEL_FAILS, saying so over two lines that hold an escape sequence and a bidi
+// override, and does every other call.
+const hostileVercel = `#!/bin/sh
+if [ "$1" = "$FAKE_VERCEL_FAILS" ]; then
+  printf 'Error: \033[2Jbro\342\200\256ke\r\n\tat build\n\033' >&2
+  exit 1
+fi
+if [ "$1" = deploy ]; then
+  echo '{"status": "ok", "deployment": {"url": "https://web-1a2b.vercel.app", "target": "production"}}'
+fi
+`
+
+func TestDeployPrintsWhatVercelSaidWithoutControlCharacters(t *testing.T) {
+	for _, c := range []struct{ fails, want string }{
+		{"deploy", "web's build failed:\nError: [2Jbroke\n\tat build\n" + refusedAnswer},
+		{"promote", "web built but didn't go live: Error: [2Jbroke\n\tat build\nweb wasn't promoted.\n"},
+	} {
+		t.Run(c.fails, func(t *testing.T) {
+			r := newVercelRig(t)
+			r.installFly("vercel", hostileVercel)
+			t.Setenv("FAKE_VERCEL_FAILS", c.fails)
+
+			if code := r.deploy("--app", "web"); code != 1 {
+				t.Errorf("code = %d, want 1", code)
+			}
+			if r.h.errb.String() != c.want {
+				t.Errorf("stderr = %q\nwant     %q", r.h.errb, c.want)
+			}
+		})
+	}
+}
