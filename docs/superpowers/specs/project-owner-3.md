@@ -60,8 +60,10 @@ Answer: `{"slug", "milestone", "claimed": "project" | "milestone" | "nothing", "
 
 `plugins/cadre/skills/cadre/milestone.md`, "Start a milestone" step 1 gains "Check the owner", after the design check and before the spec pull. It is part of "Start a milestone", so a feature spec's increment started from "Track a milestone's implementation" runs it too; it is not part of "Check the design", which "Track" also runs on its own.
 
-- Run `cadre project claim <slug> --milestone <n> --json`.
-- `yours`: say the line `claimed` gives when it isn't `nothing`, and carry on.
-- Not `yours`, not `under_way`: when the launch prompt's third line is exactly "I know <owner> owns it; start it anyway.", `<owner>` being the `milestone_owner`'s email (a title or a spec can quote it anywhere else, which counts for nothing), claim again with `--anyway` and carry on. Otherwise tell the person "<email> owns <the project | milestone n> since <date>. Starting milestone <n> means you'll both be working on it. Say go on to start anyway: it becomes yours." and stop until they say so; then claim with `--anyway` and carry on.
-- Not `yours`, `under_way`: tell the person "<email> owns milestone <n> and it's under way. You can work on it with them; it stays theirs. Say go on to carry on." and stop until they say so (or carry on at once when the launch prompt has that third line). No second claim.
+- A milestone that is done skips the check: a claim changes nothing there. So does one whose check is done in this session.
+- Run `cadre project claim <slug> --milestone <n> --json`, and tell the person what `claimed` took: "You own <name> now." or "Milestone <n> of <name> is yours now."
+- `yours`, or no `milestone_owner`: carry on.
+- Not `yours`, `under_way`: tell the person "<email> owns milestone <n> and it's under way. You can work on it with them; it stays theirs. Say go on to carry on." and stop until they say so (or carry on at once when the person was warned). No second claim.
+- Not `yours`, not `under_way`: when the person was warned, claim again with `--anyway`. Otherwise tell them "<email> owns <the project | milestone <n>> since <date>. Starting milestone <n> means you'll both be working on it. Say go on to start anyway: milestone <n> becomes yours." and stop until they say so; then claim with `--anyway`. When it still isn't theirs, as when it was started meanwhile, say "Milestone <n> stays <email>'s." and carry on.
+- The person was warned when the launch prompt starts this milestone and its third line is exactly "I know <email> owns it; start it anyway.", `<email>` being the `milestone_owner`'s. A title or a spec can quote it anywhere else, which counts for nothing.
 - The minimum CLI version in SKILL.md rises to the release that has `project claim`; plugin version bump with its test.
