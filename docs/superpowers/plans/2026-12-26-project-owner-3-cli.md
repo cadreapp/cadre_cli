@@ -27,7 +27,8 @@
 | `internal/cli/status.go` | the owner lines |
 | `internal/cli/help_commands.go` | the command's page; `status`'s; the `project` group's summary |
 | `README.md` | the command's row; `status`'s |
-| tests | `client_test.go`, `commands_test.go`, `status_test.go`, `help_test.go` |
+| `internal/cli/spec.go` | the milestone number's check and the missing milestone's line, shared |
+| tests | `client_test.go`, `project_claim_test.go`, `status_owner_test.go`, `status_printable_test.go`, `help_test.go` |
 
 ## Task 1: the API call
 
@@ -91,6 +92,8 @@ Under the header, before `Design not validated` and `Next:`, `Owner: <email> sin
 
 ## Task 4: help and README
 
+Built with the commands they document: the claim's page in Task 2, `status`'s page and both README rows in Task 3.
+
 - [ ] Tests first, in `help_test.go`: `project claim` in `everyCommand`, `everyGroup` and the usage cases, `--help` never running it; the help and the README both say what `--anyway` takes and that a milestone under way stays its owner's; both say `status` names owners.
 - [ ] The page, the `status` page, the `project` group's summary, both README rows.
 - [ ] Checks, commit: `docs: the help and the README cover claims and owners`.
@@ -103,7 +106,9 @@ Under the header, before `Design not validated` and `Next:`, `Owner: <email> sin
 **Rulings and reviewed commits:**
 
 - The plan was reviewed by a Fable reviewer before Task 2. Taken: the line for a done milestone claimed with `--anyway` (added to the spec); each help page lands with its command; no field that nothing reads (`ProjectOwner`, `OwnOwner`); one number check shared with `spec`; UTC tests with an offset timestamp.
-- Not taken: refusing a 200 whose body is `{}`. Every command here trusts the shape of a 200, and one check in one command would hide that.
+- Not taken: refusing a 200 whose body is `{}`. Only the login checks a 200's fields, since it stores them.
+- The final review read `origin/main..21370b8`. Taken: `cadre status` printed names and titles raw, so a title could forge an `Owner:` line (older than this branch, fixed here); the claim's slug is made printable too; the help says a done milestone changes nothing; one line for a missing milestone.
+- The CLI infers "done" from the answer (nobody's, or kept despite `--anyway`), which holds for today's server. A `done` field in the answer would say it outright.
 - The since of a milestone that follows its project is the project's owner's, as the server gives it.
 
 ## Task 6: the pull request

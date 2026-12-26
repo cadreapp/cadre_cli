@@ -509,8 +509,8 @@ func (c *Client) setArchived(ctx context.Context, slug, action string) (Archived
 }
 
 // ClaimMilestone gives the milestone of the project slug to the caller, who starts it, and the project too when nobody
-// owns it. Another person's milestone stays theirs unless anyway is true, and always once it is under way: the answer
-// then says whose it is, with no error. It returns ErrProjectNotFound, ErrMilestoneNotFound, ErrUnauthorized or a
+// owns it. Another person's milestone stays theirs unless anyway is true, and always once it is under way or done: the
+// answer then says whose it is, with no error. It returns ErrProjectNotFound, ErrMilestoneNotFound, ErrUnauthorized or a
 // *ValidationError when the server refuses it. A 404 that names neither is a *StatusError: the server is older than
 // the call.
 func (c *Client) ClaimMilestone(ctx context.Context, slug string, milestone int, anyway bool) (Claimed, error) {

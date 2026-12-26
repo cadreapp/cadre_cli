@@ -171,8 +171,7 @@ func claimMilestone(ctx context.Context, s *session, slug string, milestone int,
 	case errors.Is(err, api.ErrProjectNotFound):
 		return s.projectNotFound(slug)
 	case errors.Is(err, api.ErrMilestoneNotFound):
-		fmt.Fprintf(s.env.Stderr, "No milestone %s/%d on %s.\n", slug, milestone, s.baseURL)
-		return 1
+		return s.milestoneNotFound(slug, milestone)
 	case err != nil:
 		return s.failAPI(err)
 	}
@@ -185,18 +184,19 @@ func claimMilestone(ctx context.Context, s *session, slug string, milestone int,
 	return 0
 }
 
-// claimText says what a claim, made with --anyway or not, took and whose the milestone is. Taking the project takes its milestone too, unless
-// that one stays someone else's, which a second line then says.
+// claimText says what a claim, made with --anyway or not, took and whose the milestone is. Taking the project takes its
+// milestone too, unless that one stays someone else's, which a second line then says.
 func claimText(claimed api.Claimed, anyway bool) string {
+	slug := printable(claimed.Slug)
 	switch {
 	case claimed.Claimed == "project" && claimed.Yours:
-		return fmt.Sprintf("You own %s now.\n", claimed.Slug)
+		return fmt.Sprintf("You own %s now.\n", slug)
 	case claimed.Claimed == "project":
-		return fmt.Sprintf("You own %s now.\n%s", claimed.Slug, milestoneOwnerText(claimed, anyway))
+		return fmt.Sprintf("You own %s now.\n%s", slug, milestoneOwnerText(claimed, anyway))
 	case claimed.Claimed == "milestone":
-		return fmt.Sprintf("Milestone %d of %s is yours now.\n", claimed.Milestone, claimed.Slug)
+		return fmt.Sprintf("Milestone %d of %s is yours now.\n", claimed.Milestone, slug)
 	case claimed.Yours:
-		return fmt.Sprintf("You already own milestone %d of %s.\n", claimed.Milestone, claimed.Slug)
+		return fmt.Sprintf("You already own milestone %d of %s.\n", claimed.Milestone, slug)
 	default:
 		return milestoneOwnerText(claimed, anyway)
 	}
@@ -207,7 +207,7 @@ func claimText(claimed api.Claimed, anyway bool) string {
 func milestoneOwnerText(claimed api.Claimed, anyway bool) string {
 	owner := claimed.MilestoneOwner
 	if owner == nil {
-		return fmt.Sprintf("Milestone %d of %s is done, and nobody owns it.\n", claimed.Milestone, claimed.Slug)
+		return fmt.Sprintf("Milestone %d of %s is done, and nobody owns it.\n", claimed.Milestone, printable(claimed.Slug))
 	}
 	stays := ""
 	switch {
@@ -217,7 +217,7 @@ func milestoneOwnerText(claimed api.Claimed, anyway bool) string {
 		stays = "; it's done, so it stays theirs"
 	}
 	return fmt.Sprintf("%s owns milestone %d of %s since %s%s.\n",
-		printable(owner.Email), claimed.Milestone, claimed.Slug, sinceDay(owner), stays)
+		printable(owner.Email), claimed.Milestone, printable(claimed.Slug), sinceDay(owner), stays)
 }
 
 func (s *session) projectNotFound(slug string) int {

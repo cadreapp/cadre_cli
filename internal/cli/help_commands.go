@@ -171,7 +171,8 @@ archived.`,
 				about: `The milestone becomes yours, and so does the project when nobody owns it. When
 someone else owns the milestone, nothing is taken from them: cadre says who it
 is and since when (UTC). --anyway takes it over, unless it is under way or done:
-it then stays theirs, and one under way you can build together.`,
+it then stays theirs, and one under way you can build together. Claiming a done
+milestone changes nothing.`,
 				flags: []helpRow{
 					{"--milestone <n>", "The milestone's number"},
 					{"--anyway", "Take it over from someone who hasn't started it"},

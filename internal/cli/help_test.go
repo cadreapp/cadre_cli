@@ -661,6 +661,7 @@ func TestOwnersAreDocumentedInStep(t *testing.T) {
 		want    string
 	}{
 		{[]string{"project", "claim"}, "takes it over, unless it is under way or done: it then stays theirs"},
+		{[]string{"project", "claim"}, "Claiming a done milestone changes nothing."},
 		{[]string{"status"}, "prints its owner and its milestones, each with its state, its owner when it isn't the project's, its PRs in deploy order and its next step."},
 	} {
 		help := helpFor(t, srv, append([]string{"help"}, c.command...)...)

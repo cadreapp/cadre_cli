@@ -9,8 +9,8 @@ import (
 	"github.com/cadreapp/cadre_cli/internal/cli"
 )
 
-// claimedAnswer is the server's answer to a claim of wish-reminders/2, with theo owning the milestone unless owner says
-// otherwise.
+// claimedAnswer is the server's answer to a claim of wish-reminders/2, whose project ada owns. owner is the
+// milestone's, as JSON.
 func claimedAnswer(claimed string, yours, underWay bool, owner string) string {
 	return fmt.Sprintf(`{"slug":"wish-reminders","milestone":2,"claimed":%q,"yours":%t,"under_way":%t,"project_owner":{"email":"ada@colette.club","since":"2026-12-16T09:30:00Z"},"milestone_owner":%s}`,
 		claimed, yours, underWay, owner)
@@ -62,6 +62,28 @@ func TestProjectClaimSaysWhoseTheMilestoneIs(t *testing.T) {
 				t.Errorf("body = %v", got.body)
 			}
 		})
+	}
+}
+
+// The slug printed is the answer's, without what could drive the terminal.
+func TestProjectClaimPrintsTheAnswersSlug(t *testing.T) {
+	for _, c := range []struct {
+		body, want string
+	}{
+		{claimedAnswer("project", false, false, ownedByTheo), "You own gifts[2J now.\ntheo@colette.club owns milestone 2 of gifts[2J since Dec 24.\n"},
+		{claimedAnswer("milestone", true, false, ownedByAda), "Milestone 2 of gifts[2J is yours now.\n"},
+		{claimedAnswer("nothing", true, false, ownedByAda), "You already own milestone 2 of gifts[2J.\n"},
+		{claimedAnswer("nothing", false, false, "null"), "Milestone 2 of gifts[2J is done, and nobody owns it.\n"},
+	} {
+		var got linkRequest
+		srv := linkServer(t, 200, strings.Replace(c.body, "wish-reminders", `gifts\u001b[2J`, 1), &got)
+		h := newHarness(t, srv, colette(), nil)
+
+		cli.Run([]string{"project", "claim", "wish-reminders", "--milestone", "2"}, h.deps)
+
+		if h.out.String() != c.want {
+			t.Errorf("stdout = %q, want %q", h.out, c.want)
+		}
 	}
 }
 

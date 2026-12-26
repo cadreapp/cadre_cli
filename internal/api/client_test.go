@@ -478,15 +478,6 @@ func TestClaimMilestone(t *testing.T) {
 	}
 }
 
-func TestClaimMilestoneNobodyOwns(t *testing.T) {
-	c := newClient(t, reply(200, `{"slug":"wish-reminders","milestone":2,"claimed":"nothing","yours":false,"under_way":false,"project_owner":null,"milestone_owner":null}`))
-
-	got, err := c.ClaimMilestone(context.Background(), "wish-reminders", 2, false)
-	if err != nil || got.MilestoneOwner != nil {
-		t.Errorf("claimed = %+v, err = %v", got, err)
-	}
-}
-
 func TestClaimMilestoneStatuses(t *testing.T) {
 	isStatus := func(want int) func(error) bool {
 		return func(err error) bool {
