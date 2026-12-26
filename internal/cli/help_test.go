@@ -22,6 +22,7 @@ const (
 	usageProjectPull      = "Usage: cadre project pull <slug> [-o <file>]\nRun cadre help project pull for details.\n"
 	usageProjectUpdate    = "Usage: cadre project update <file>\nRun cadre help project update for details.\n"
 	usageProjectArchive   = "Usage: cadre project archive <slug>\nRun cadre help project archive for details.\n"
+	usageProjectClaim     = "Usage: cadre project claim <slug> --milestone <n> [--anyway]\nRun cadre help project claim for details.\n"
 	usageProjectUnarchive = "Usage: cadre project unarchive <slug>\nRun cadre help project unarchive for details.\n"
 	usageSpecPull         = "Usage: cadre spec pull <project>/<n> [-o <file>]\nRun cadre help spec pull for details.\n"
 	usageSpecPush         = "Usage: cadre spec push <project>/<n> <file> [--base <version>]\nRun cadre help spec push for details.\n"
@@ -43,13 +44,13 @@ const (
 var (
 	everyCommand = []string{
 		"login", "whoami", "orgs", "logout", "status",
-		"project create", "project pull", "project update", "project archive", "project unarchive",
+		"project create", "project pull", "project update", "project archive", "project unarchive", "project claim",
 		"spec pull", "spec push", "pr link", "repo set", "repo unset", "repo rename", "repo show",
 		"fly org add", "fly org remove", "vercel team add", "vercel team remove",
 		"app-store key add", "app-store key remove", "google-play account add", "google-play account remove", "link", "deploy", "upgrade", "version", "help",
 	}
 	everyGroup = map[string][]string{
-		"project":             {"create", "pull", "update", "archive", "unarchive"},
+		"project":             {"create", "pull", "update", "archive", "unarchive", "claim"},
 		"spec":                {"pull", "push"},
 		"pr":                  {"link"},
 		"repo":                {"set", "unset", "rename", "show"},
@@ -160,6 +161,7 @@ func TestHelpFlagNeverRunsTheCommand(t *testing.T) {
 		{"project", "archive", "--help"},
 		{"project", "archive", "gift-wrapping", "-h"},
 		{"project", "create", file, "--help"},
+		{"project", "claim", "gift-wrapping", "--milestone", "2", "-h"},
 		{"spec", "push", "wish-reminders/2", file, "--base", "v1", "-h"},
 		{"spec", "pull", "-h", "wish-reminders/2"},
 		{"pr", "link", prURL, "--none", "--help"},
@@ -493,6 +495,7 @@ func TestWrongArgumentsPrintThatCommandsUsage(t *testing.T) {
 		{[]string{"project", "update"}, usageProjectUpdate},
 		{[]string{"project", "archive"}, usageProjectArchive},
 		{[]string{"project", "unarchive"}, usageProjectUnarchive},
+		{[]string{"project", "claim", "wish-reminders"}, usageProjectClaim},
 		{[]string{"spec", "pull"}, usageSpecPull},
 		{[]string{"spec", "push"}, usageSpecPush},
 		{[]string{"pr", "link"}, usagePrLink},

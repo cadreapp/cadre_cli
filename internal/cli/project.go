@@ -12,7 +12,7 @@ import (
 )
 
 // runProject dispatches `project create <file>`, `pull <slug> [-o <file>]`, `update <file>`,
-// `archive <slug>` and `unarchive <slug>`.
+// `archive <slug>`, `unarchive <slug>` and `claim <slug> --milestone <n> [--anyway]`.
 func runProject(env Env, asJSON bool, org string, args []string) int {
 	if len(args) == 0 {
 		return showHelp(env, []string{"project"})
@@ -39,6 +39,8 @@ func runProject(env Env, asJSON bool, org string, args []string) int {
 		return runCommand(env, asJSON, org, "project unarchive", rest, 1, func(ctx context.Context, s *session, a []string) int {
 			return archiveProject(ctx, s, a[0], false)
 		})
+	case "claim":
+		return runClaim(env, asJSON, org, rest)
 	default:
 		return unknownCommand(env, "project", args[0])
 	}
@@ -146,6 +148,76 @@ func archiveProject(ctx context.Context, s *session, slug string, archive bool) 
 		fmt.Fprintf(s.env.Stdout, "Unarchived %s: %s\n", done.Slug, done.URL)
 	}
 	return 0
+}
+
+func runClaim(env Env, asJSON bool, org string, args []string) int {
+	args, anyway := splitBoolFlag(args, "--anyway")
+	number, args, ok := takeFlag(args, "--milestone")
+	if !ok {
+		return usageError(env, "project claim")
+	}
+	milestone, ok := parseMilestoneNumber(number)
+	if !ok {
+		return usageError(env, "project claim")
+	}
+	return runCommand(env, asJSON, org, "project claim", args, 1, func(ctx context.Context, s *session, a []string) int {
+		return claimMilestone(ctx, s, a[0], milestone, anyway)
+	})
+}
+
+func claimMilestone(ctx context.Context, s *session, slug string, milestone int, anyway bool) int {
+	claimed, err := s.client.ClaimMilestone(ctx, slug, milestone, anyway)
+	switch {
+	case errors.Is(err, api.ErrProjectNotFound):
+		return s.projectNotFound(slug)
+	case errors.Is(err, api.ErrMilestoneNotFound):
+		fmt.Fprintf(s.env.Stderr, "No milestone %s/%d on %s.\n", slug, milestone, s.baseURL)
+		return 1
+	case err != nil:
+		return s.failAPI(err)
+	}
+
+	if s.asJSON {
+		fmt.Fprint(s.env.Stdout, string(claimed.Raw))
+		return 0
+	}
+	fmt.Fprint(s.env.Stdout, claimText(claimed, anyway))
+	return 0
+}
+
+// claimText says what a claim, made with --anyway or not, took and whose the milestone is. Taking the project takes its milestone too, unless
+// that one stays someone else's, which a second line then says.
+func claimText(claimed api.Claimed, anyway bool) string {
+	switch {
+	case claimed.Claimed == "project" && claimed.Yours:
+		return fmt.Sprintf("You own %s now.\n", claimed.Slug)
+	case claimed.Claimed == "project":
+		return fmt.Sprintf("You own %s now.\n%s", claimed.Slug, milestoneOwnerText(claimed, anyway))
+	case claimed.Claimed == "milestone":
+		return fmt.Sprintf("Milestone %d of %s is yours now.\n", claimed.Milestone, claimed.Slug)
+	case claimed.Yours:
+		return fmt.Sprintf("You already own milestone %d of %s.\n", claimed.Milestone, claimed.Slug)
+	default:
+		return milestoneOwnerText(claimed, anyway)
+	}
+}
+
+// milestoneOwnerText says whose a milestone is that isn't the caller's. Only a done one can be nobody's, since a claim
+// takes any other. A claim with anyway leaves one to its owner only when it is under way or done.
+func milestoneOwnerText(claimed api.Claimed, anyway bool) string {
+	owner := claimed.MilestoneOwner
+	if owner == nil {
+		return fmt.Sprintf("Milestone %d of %s is done, and nobody owns it.\n", claimed.Milestone, claimed.Slug)
+	}
+	stays := ""
+	switch {
+	case claimed.UnderWay:
+		stays = "; it's under way, so it stays theirs"
+	case anyway:
+		stays = "; it's done, so it stays theirs"
+	}
+	return fmt.Sprintf("%s owns milestone %d of %s since %s%s.\n",
+		printable(owner.Email), claimed.Milestone, claimed.Slug, owner.Since.UTC().Format("Jan 2"), stays)
 }
 
 func (s *session) projectNotFound(slug string) int {

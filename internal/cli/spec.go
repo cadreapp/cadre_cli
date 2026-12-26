@@ -101,11 +101,15 @@ func parseSpecRef(ref string) (string, int, bool) {
 	if m == nil {
 		return "", 0, false
 	}
-	number, err := strconv.Atoi(m[2])
-	if err != nil {
-		return "", 0, false
-	}
-	return m[1], number, true
+	number, ok := parseMilestoneNumber(m[2])
+	return m[1], number, ok
+}
+
+// parseMilestoneNumber reads a milestone's number: a whole number from 1, written plainly, so neither 02 nor +2, and
+// small enough for an int. Text that Atoi refuses never reads back the same.
+func parseMilestoneNumber(text string) (int, bool) {
+	number, _ := strconv.Atoi(text)
+	return number, number > 0 && strconv.Itoa(number) == text
 }
 
 func pullSpec(ctx context.Context, s *session, slug string, number int, output string) int {
