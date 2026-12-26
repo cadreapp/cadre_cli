@@ -224,6 +224,25 @@ type ArchivedProject struct {
 	Raw      []byte `json:"-"`
 }
 
+// Owner is who owns a milestone, and when they became its owner.
+type Owner struct {
+	Email string    `json:"email"`
+	Since time.Time `json:"since"`
+}
+
+// Claimed is how a milestone stands after a claim. Claimed says what the call took: project (the milestone with it,
+// unless it stays someone else's), milestone or nothing. Yours is whether the milestone is the caller's.
+// MilestoneOwner is nil when nobody owns it. Raw holds the response body as received.
+type Claimed struct {
+	Slug           string `json:"slug"`
+	Milestone      int    `json:"milestone"`
+	Claimed        string `json:"claimed"`
+	Yours          bool   `json:"yours"`
+	UnderWay       bool   `json:"under_way"`
+	MilestoneOwner *Owner `json:"milestone_owner"`
+	Raw            []byte `json:"-"`
+}
+
 // Linked is a pull request after a link or an unlink. Milestone and ProjectURL are nil once it is unlinked.
 // App is nil when the pull request names no app.
 // Raw holds the response body as received.
@@ -487,6 +506,53 @@ func (c *Client) setArchived(ctx context.Context, slug, action string) (Archived
 	}
 	archived.Raw = resp
 	return archived, c.decode(status, resp, &archived)
+}
+
+// ClaimMilestone gives the milestone of the project slug to the caller, who starts it, and the project too when nobody
+// owns it. Another person's milestone stays theirs unless anyway is true, and always once it is under way: the answer
+// then says whose it is, with no error. It returns ErrProjectNotFound, ErrMilestoneNotFound, ErrUnauthorized or a
+// *ValidationError when the server refuses it. A 404 that names neither is a *StatusError: the server is older than
+// the call.
+func (c *Client) ClaimMilestone(ctx context.Context, slug string, milestone int, anyway bool) (Claimed, error) {
+	var claimed Claimed
+	payload, err := json.Marshal(claimBody{Milestone: milestone, Anyway: anyway})
+	if err != nil {
+		return claimed, err
+	}
+	status, resp, err := c.do(ctx, http.MethodPost, projectPath(slug, "/claim"), payload)
+	if err != nil {
+		return claimed, err
+	}
+	switch status {
+	case http.StatusOK:
+		claimed.Raw = resp
+		return claimed, c.decode(status, resp, &claimed)
+	case http.StatusNotFound:
+		return claimed, claimNotFound(status, resp)
+	default:
+		return claimed, projectStatusError(status, resp)
+	}
+}
+
+// claimBody is a claim's JSON body.
+type claimBody struct {
+	Milestone int  `json:"milestone"`
+	Anyway    bool `json:"anyway"`
+}
+
+// claimNotFound tells a missing project from a missing milestone.
+func claimNotFound(status int, body []byte) error {
+	var answer struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	switch answer.Error {
+	case "not_found":
+		return ErrProjectNotFound
+	case "milestone_not_found":
+		return ErrMilestoneNotFound
+	}
+	return &StatusError{Status: status}
 }
 
 // LinkPullRequest links the pull request at prURL to milestone, written <project>/<n>, or unlinks it when milestone

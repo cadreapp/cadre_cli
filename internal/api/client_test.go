@@ -442,6 +442,83 @@ func TestProjectCallsEscapeTheSlugAndUseTheirVerbs(t *testing.T) {
 	}
 }
 
+const claimedJSON = `{"slug":"wish-reminders","milestone":2,"claimed":"nothing","yours":false,"under_way":true,"project_owner":{"email":"ada@colette.club","since":"2026-12-16T09:30:00.000000Z"},"milestone_owner":{"email":"theo@colette.club","since":"2026-12-24T22:15:00.000000Z"}}`
+
+func TestClaimMilestone(t *testing.T) {
+	for _, anyway := range []bool{false, true} {
+		var method, path string
+		var body map[string]any
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			method, path = r.Method, r.URL.EscapedPath()
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("body: %v", err)
+			}
+			reply(200, claimedJSON)(w, r)
+		})
+
+		got, err := c.ClaimMilestone(context.Background(), "wish/reminders", 2, anyway)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if method != "POST" || path != "/api/projects/wish%2Freminders/claim" {
+			t.Errorf("request = %s %s", method, path)
+		}
+		if len(body) != 2 || body["milestone"] != 2.0 || body["anyway"] != anyway {
+			t.Errorf("anyway %v: body = %v", anyway, body)
+		}
+		if got.Slug != "wish-reminders" || got.Milestone != 2 || got.Claimed != "nothing" || got.Yours || !got.UnderWay {
+			t.Errorf("claimed = %+v", got)
+		}
+		if got.MilestoneOwner == nil || *got.MilestoneOwner != (api.Owner{Email: "theo@colette.club", Since: time.Date(2026, 12, 24, 22, 15, 0, 0, time.UTC)}) {
+			t.Errorf("milestone owner = %+v", got.MilestoneOwner)
+		}
+		if string(got.Raw) != claimedJSON {
+			t.Errorf("raw = %s", got.Raw)
+		}
+	}
+}
+
+func TestClaimMilestoneNobodyOwns(t *testing.T) {
+	c := newClient(t, reply(200, `{"slug":"wish-reminders","milestone":2,"claimed":"nothing","yours":false,"under_way":false,"project_owner":null,"milestone_owner":null}`))
+
+	got, err := c.ClaimMilestone(context.Background(), "wish-reminders", 2, false)
+	if err != nil || got.MilestoneOwner != nil {
+		t.Errorf("claimed = %+v, err = %v", got, err)
+	}
+}
+
+func TestClaimMilestoneStatuses(t *testing.T) {
+	isStatus := func(want int) func(error) bool {
+		return func(err error) bool {
+			var serr *api.StatusError
+			return errors.As(err, &serr) && serr.Status == want
+		}
+	}
+	cases := []struct {
+		status int
+		body   string
+		check  func(error) bool
+	}{
+		{401, `{"error":"unauthorized"}`, func(err error) bool { return errors.Is(err, api.ErrUnauthorized) }},
+		{404, `{"error":"not_found"}`, func(err error) bool { return errors.Is(err, api.ErrProjectNotFound) }},
+		{404, `{"error":"milestone_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrMilestoneNotFound) }},
+		// A server older than the claim has no such route, and its 404 names no error.
+		{404, `{"errors":{"detail":"Not Found"}}`, isStatus(404)},
+		{422, `{"errors":[{"path":"milestone","message":"is invalid"}]}`, func(err error) bool {
+			var verr *api.ValidationError
+			return errors.As(err, &verr) && len(verr.Errors) == 1 && verr.Errors[0].Path == "milestone"
+		}},
+		{500, `oops`, isStatus(500)},
+		{200, `oops`, func(err error) bool { return err != nil }},
+	}
+	for _, tc := range cases {
+		c := newClient(t, reply(tc.status, tc.body))
+		if _, err := c.ClaimMilestone(context.Background(), "wish-reminders", 2, false); !tc.check(err) {
+			t.Errorf("%d %s: err = %v", tc.status, tc.body, err)
+		}
+	}
+}
+
 const linkedJSON = `{"repo":"colette-api","number":418,"url":"https://github.com/colette-club/colette-api/pull/418","milestone":"wish-reminders/2","project_url":"https://cadre.example/projects/wish-reminders"}`
 
 func TestLinkPullRequest(t *testing.T) {
