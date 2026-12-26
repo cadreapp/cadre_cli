@@ -50,6 +50,10 @@ func TestEveryCallMapsTooManyRequests(t *testing.T) {
 		"create project": func(c *api.Client) error { _, err := c.CreateProject(ctx, []byte(`{}`)); return err },
 		"push spec":      func(c *api.Client) error { _, err := c.PushSpec(ctx, "wish-reminders", 2, "x", ""); return err },
 		"pull spec":      func(c *api.Client) error { _, err := c.PullSpec(ctx, "wish-reminders", 2); return err },
+		"claim milestone": func(c *api.Client) error {
+			_, err := c.ClaimMilestone(ctx, "wish-reminders", 2, false)
+			return err
+		},
 		"link pull request": func(c *api.Client) error {
 			_, err := c.LinkPullRequest(ctx, "https://github.com/colette-club/colette-api/pull/418", nil, "")
 			return err

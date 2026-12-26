@@ -8,7 +8,7 @@ import (
 	"github.com/cadreapp/cadre_cli/internal/api"
 )
 
-func TestPrintableDropsControlAndFormatCharacters(t *testing.T) {
+func TestPrintableDropsControlAndFormatCharactersButKeepsJoiners(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"Colette", "Colette"},
 		{"Café ✓", "Café ✓"},
