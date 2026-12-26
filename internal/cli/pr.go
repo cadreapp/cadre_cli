@@ -80,11 +80,11 @@ func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *s
 	case s.asJSON:
 		fmt.Fprint(s.env.Stdout, string(linked.Raw))
 	case linked.Milestone == nil:
-		fmt.Fprintf(s.env.Stdout, "Unlinked %s #%d.\n", linked.Repo, linked.Number)
+		fmt.Fprintf(s.env.Stdout, "Unlinked %s #%d.\n", printable(linked.Repo), linked.Number)
 	case linked.App != nil:
-		fmt.Fprintf(s.env.Stdout, "Linked %s #%d to %s %s: %s\n", linked.Repo, linked.Number, *linked.Milestone, *linked.App, text(linked.ProjectURL))
+		fmt.Fprintf(s.env.Stdout, "Linked %s #%d to %s %s: %s\n", printable(linked.Repo), linked.Number, printable(*linked.Milestone), printable(*linked.App), printable(text(linked.ProjectURL)))
 	default:
-		fmt.Fprintf(s.env.Stdout, "Linked %s #%d to %s: %s\n", linked.Repo, linked.Number, *linked.Milestone, text(linked.ProjectURL))
+		fmt.Fprintf(s.env.Stdout, "Linked %s #%d to %s: %s\n", printable(linked.Repo), linked.Number, printable(*linked.Milestone), printable(text(linked.ProjectURL)))
 	}
 	return 0
 }

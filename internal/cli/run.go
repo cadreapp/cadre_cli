@@ -21,6 +21,7 @@ type Env struct {
 	Version        string
 	Stdin          io.Reader              // where a piped token comes from; the process's stdin when nil
 	Terminal       func() bool            // whether stdin is a terminal; the process's stdin mode when nil
+	StdoutTerminal func() bool            // whether stdout is a terminal; Stdout's mode when nil
 	ReadSecret     func() (string, error) // one line typed on the terminal with echo off; the terminal device when nil
 	ReadPath       func() (string, error) // one line typed on the terminal, echoed, a file's path; the terminal device when nil
 	Hostname       func() (string, error) // this computer's name, which login gives the API key; none when nil

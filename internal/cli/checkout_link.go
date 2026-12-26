@@ -40,10 +40,10 @@ func runCheckoutLink(ctx context.Context, s *session, _ []string) int {
 		fmt.Fprint(s.env.Stdout, string(linked.Raw))
 		return 0
 	}
-	fmt.Fprintf(s.env.Stdout, "Linked %s to %s. Its Deploy button in cadre opens there.\n", linked.Repository, linked.Path)
+	fmt.Fprintf(s.env.Stdout, "Linked %s to %s. Its Deploy button in cadre opens there.\n", printable(linked.Repository), printable(linked.Path))
 	if lacksSkillsTable(path) {
 		fmt.Fprintf(s.env.Stdout, "No Skills table in %s. Setup shows how to write one: %s/setup?part=skills\n",
-			filepath.Join(linked.Path, "AGENTS.md"), s.baseURL)
+			printable(filepath.Join(linked.Path, "AGENTS.md")), s.baseURL)
 	}
 	return 0
 }

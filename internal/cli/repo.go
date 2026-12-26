@@ -154,7 +154,7 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 		fmt.Fprint(s.env.Stdout, string(target.Raw))
 	case target.Platform == "mobile":
 		fmt.Fprintf(s.env.Stdout, "Connected %s to its stores%s.\nCadre asks each store which build is public every 15 minutes.\n",
-			target.Repo, storeListSuffix(target.Stores))
+			oneLine(target.Repo), storeListSuffix(target.Stores))
 	case target.Tracked:
 		fmt.Fprintln(s.env.Stdout, connectedLine(target))
 		if platform == "fly" && name == "" {
@@ -164,7 +164,7 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 			fmt.Fprintln(s.env.Stdout, line)
 		}
 	default:
-		fmt.Fprintf(s.env.Stdout, "cadre can't read %s deploys yet, so %s shows as not tracked.\n", displayName(target.Platform), target.Repo)
+		fmt.Fprintf(s.env.Stdout, "cadre can't read %s deploys yet, so %s shows as not tracked.\n", displayName(target.Platform), oneLine(target.Repo))
 	}
 	return 0
 }
@@ -235,7 +235,7 @@ func connectedLine(t api.Target) string {
 	if t.Platform == "vercel" {
 		what = "project" + spaced(setting(t, "project")) + " as" + spaced(oneLine(t.Name))
 	}
-	line := "Connected " + t.Repo + " to the " + displayName(t.Platform) + " " + what
+	line := "Connected " + oneLine(t.Repo) + " to the " + displayName(t.Platform) + " " + what
 	if t.Account != nil {
 		line += ", in the " + oneLine(*t.Account) + " " + accountKind(t.Platform)
 	}
@@ -342,9 +342,9 @@ func (s *session) reportRemoved(removed api.Unset, name string) int {
 	case s.asJSON:
 		fmt.Fprint(s.env.Stdout, string(removed.Raw))
 	case name != "":
-		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app %s.\n", removed.Repo, displayName(removed.Platform), name)
+		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app %s.\n", oneLine(removed.Repo), displayName(removed.Platform), name)
 	default:
-		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app.\n", removed.Repo, displayName(removed.Platform))
+		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app.\n", oneLine(removed.Repo), displayName(removed.Platform))
 	}
 	return 0
 }
@@ -359,7 +359,7 @@ func showRepository(ctx context.Context, s *session, repo string) int {
 	case s.asJSON:
 		fmt.Fprint(s.env.Stdout, string(shown.Raw))
 	case len(shown.Targets) == 0:
-		fmt.Fprintf(s.env.Stdout, "%s (%s) has no deploy target yet.\n", shown.Name, shown.GitHubFullName)
+		fmt.Fprintf(s.env.Stdout, "%s (%s) has no deploy target yet.\n", oneLine(shown.Name), oneLine(shown.GitHubFullName))
 	default:
 		fmt.Fprint(s.env.Stdout, repositoryText(shown))
 	}
@@ -374,7 +374,7 @@ func repositoryText(repo api.Repository) string {
 		width = max(width, len(displayName(t.Platform)))
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s (%s)\n", repo.Name, repo.GitHubFullName)
+	fmt.Fprintf(&b, "%s (%s)\n", oneLine(repo.Name), oneLine(repo.GitHubFullName))
 	for _, t := range repo.Targets {
 		fmt.Fprintf(&b, "  %-*s  %s\n", width, displayName(t.Platform), targetState(t))
 		if line := statusLine(t); line != "" {
@@ -500,7 +500,8 @@ func lastDeployText(d *api.LastDeploy) string {
 	case d.Commit == nil:
 		return "last deploy " + d.DeployedAt.UTC().Format("Jan 2") + " (commit unknown)"
 	default:
-		return "last deploy " + d.DeployedAt.UTC().Format("Jan 2") + " (" + (*d.Commit)[:min(7, len(*d.Commit))] + ")"
+		commit := oneLine(*d.Commit)
+		return "last deploy " + d.DeployedAt.UTC().Format("Jan 2") + " (" + commit[:min(7, len(commit))] + ")"
 	}
 }
 
@@ -537,7 +538,7 @@ func addAccountHint(platform string) string {
 	return "Add an org with cadre fly org add <org>."
 }
 
-// displayName is a platform's name with its first letter upper-cased: fly is Fly.
+// displayName is a platform's name, on one line, with its first letter upper-cased: fly is Fly.
 func displayName(platform string) string {
 	switch platform {
 	case "":
@@ -547,5 +548,5 @@ func displayName(platform string) string {
 	case "google_play":
 		return "Google Play"
 	}
-	return strings.ToUpper(platform[:1]) + platform[1:]
+	return oneLine(strings.ToUpper(platform[:1]) + platform[1:])
 }

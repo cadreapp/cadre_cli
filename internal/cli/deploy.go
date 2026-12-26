@@ -316,7 +316,7 @@ func checkCheckout(ctx context.Context, d *deployment) error {
 // notACheckout is the refusal for git.ErrNotACheckout. Any other error, such as a missing git, stays as it is.
 func (d *deployment) notACheckout(err error) error {
 	if errors.Is(err, git.ErrNotACheckout) {
-		return fmt.Errorf("This folder isn't a checkout of %s. Run cadre deploy in one.", d.repository.GitHubFullName)
+		return fmt.Errorf("This folder isn't a checkout of %s. Run cadre deploy in one.", oneLine(d.repository.GitHubFullName))
 	}
 	return err
 }

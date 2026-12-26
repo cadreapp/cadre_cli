@@ -70,7 +70,7 @@ func pullProject(ctx context.Context, s *session, slug, output string) int {
 	case s.asJSON:
 		fmt.Fprint(s.env.Stdout, string(pulled.Raw))
 	case output == "":
-		s.env.Stdout.Write(file)
+		s.printStored(string(file))
 	}
 	return 0
 }
@@ -122,7 +122,7 @@ func updateProject(ctx context.Context, s *session, args []string) int {
 		fmt.Fprint(s.env.Stdout, string(updated.Raw))
 		return 0
 	}
-	fmt.Fprintf(s.env.Stdout, "Updated %s to version %d: %s\n", updated.Slug, updated.Version, updated.URL)
+	fmt.Fprintf(s.env.Stdout, "Updated %s to version %d: %s\n", printable(updated.Slug), updated.Version, printable(updated.URL))
 	return 0
 }
 
@@ -143,9 +143,9 @@ func archiveProject(ctx context.Context, s *session, slug string, archive bool) 
 	case s.asJSON:
 		fmt.Fprint(s.env.Stdout, string(done.Raw))
 	case archive:
-		fmt.Fprintf(s.env.Stdout, "Archived %s. Run cadre project unarchive %s to bring it back.\n", done.Slug, done.Slug)
+		fmt.Fprintf(s.env.Stdout, "Archived %s. Run cadre project unarchive %s to bring it back.\n", printable(done.Slug), printable(done.Slug))
 	default:
-		fmt.Fprintf(s.env.Stdout, "Unarchived %s: %s\n", done.Slug, done.URL)
+		fmt.Fprintf(s.env.Stdout, "Unarchived %s: %s\n", printable(done.Slug), printable(done.URL))
 	}
 	return 0
 }
@@ -242,6 +242,6 @@ func createProject(ctx context.Context, s *session, args []string) int {
 		fmt.Fprint(s.env.Stdout, string(created.Raw))
 		return 0
 	}
-	fmt.Fprintf(s.env.Stdout, "Registered %s with %d milestones: %s\n", created.Slug, created.Milestones, created.URL)
+	fmt.Fprintf(s.env.Stdout, "Registered %s with %d milestones: %s\n", printable(created.Slug), created.Milestones, printable(created.URL))
 	return 0
 }
