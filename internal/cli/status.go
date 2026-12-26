@@ -54,10 +54,10 @@ func statusText(status api.Status) string {
 	var b strings.Builder
 	b.WriteString(queueText(status.CanDeploy))
 	if len(status.NothingToShip) > 0 {
-		fmt.Fprintf(&b, "Nothing to ship: %s\n", strings.Join(status.NothingToShip, ", "))
+		fmt.Fprintf(&b, "Nothing to ship: %s\n", printableList(status.NothingToShip))
 	}
 	if len(status.NotTracked) > 0 {
-		fmt.Fprintf(&b, "Not tracked: %s\n", strings.Join(status.NotTracked, ", "))
+		fmt.Fprintf(&b, "Not tracked: %s\n", printableList(status.NotTracked))
 	}
 	fmt.Fprintf(&b, "\nProjects (%d active)\n", len(status.Projects))
 	b.WriteString(projectsText(status.Projects))
@@ -79,14 +79,14 @@ func queueText(cards []api.QueueCard) string {
 	}
 	width := 0
 	for _, c := range cards {
-		width = max(width, utf8.RuneCountInString(c.Name))
+		width = max(width, utf8.RuneCountInString(printable(c.Name)))
 	}
 	width += firstColumnGap
 
 	var b strings.Builder
 	b.WriteString("Can deploy now\n")
 	for _, c := range cards {
-		fmt.Fprintf(&b, "  %s%s\n", pad(c.Name, width), cardShips(c))
+		fmt.Fprintf(&b, "  %s%s\n", pad(printable(c.Name), width), cardShips(c))
 		if second := cardAfterwards(c); second != "" {
 			fmt.Fprintf(&b, "  %s%s\n", strings.Repeat(" ", width), second)
 		}
@@ -107,7 +107,7 @@ func shipText(ship api.Ship) string {
 	if ship.Project == nil || ship.Milestone == nil {
 		words = append(words, "not linked")
 	} else {
-		words = append(words, *ship.Project, *ship.Milestone)
+		words = append(words, printable(*ship.Project), printable(*ship.Milestone))
 	}
 	if ship.BlockedBy != nil {
 		words = append(words, "blocked by", pullRefText(*ship.BlockedBy))
@@ -120,9 +120,9 @@ func shipText(ship api.Ship) string {
 
 func pullRefText(ref api.PullRef) string {
 	if ref.Number == nil {
-		return ref.Name
+		return printable(ref.Name)
 	}
-	return fmt.Sprintf("%s #%d", ref.Name, *ref.Number)
+	return fmt.Sprintf("%s #%d", printable(ref.Name), *ref.Number)
 }
 
 // cardAfterwards is what a deploy of the card unblocks and when it last deployed, or "" when it has neither. The
@@ -148,13 +148,13 @@ func cardAfterwards(card api.QueueCard) string {
 func projectsText(projects []api.ProjectRow) string {
 	rows := make([][]string, len(projects))
 	for i, p := range projects {
-		rows[i] = []string{p.Name, fmt.Sprintf("%d of %d", p.Deployed, p.Total), "-", "-", "-"}
+		rows[i] = []string{printable(p.Name), fmt.Sprintf("%d of %d", p.Deployed, p.Total), "-", "-", "-"}
 		if p.Current != nil {
-			rows[i][2] = fmt.Sprintf("%d · %s", p.Current.Number, p.Current.Title)
-			rows[i][3] = p.Current.StateLabel
+			rows[i][2] = fmt.Sprintf("%d · %s", p.Current.Number, printable(p.Current.Title))
+			rows[i][3] = printable(p.Current.StateLabel)
 		}
 		if p.NextStep != nil {
-			rows[i][4] = p.NextStep.Text
+			rows[i][4] = printable(p.NextStep.Text)
 		}
 		if designPending(p.Design) {
 			rows[i][4] = withDesignWarning(p.NextStep)
@@ -194,6 +194,15 @@ func table(rows [][]string) string {
 	return b.String()
 }
 
+// printableList is names the server sent, each printable, on one line.
+func printableList(names []string) string {
+	shown := make([]string, len(names))
+	for i, name := range names {
+		shown[i] = printable(name)
+	}
+	return strings.Join(shown, ", ")
+}
+
 // pad appends spaces to text until it is width characters long. It counts characters, not bytes, since titles hold
 // multi-byte ones such as the middle dot.
 func pad(text string, width int) string {
@@ -204,7 +213,7 @@ func pad(text string, width int) string {
 // each milestone with its steps, and with its owner when that isn't the project's.
 func projectStatusText(project api.ProjectStatus) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s · %d of %d deployed", project.Name, project.Deployed, project.Total)
+	fmt.Fprintf(&b, "%s · %d of %d deployed", printable(project.Name), project.Deployed, project.Total)
 	switch project.Group {
 	case "finished":
 		b.WriteString(" · Finished")
@@ -225,7 +234,7 @@ func projectStatusText(project api.ProjectStatus) string {
 		b.WriteString("\n")
 	}
 	for _, m := range project.Milestones {
-		fmt.Fprintf(&b, "%d · %s  %s\n", m.Number, m.Title, m.StateLabel)
+		fmt.Fprintf(&b, "%d · %s  %s\n", m.Number, printable(m.Title), printable(m.StateLabel))
 		if !samePerson(m.Owner, project.Owner) {
 			fmt.Fprintf(&b, "    Owner: %s\n", ownerText(m.Owner))
 		}
@@ -271,28 +280,28 @@ func withDesignWarning(next *api.NextStep) string {
 	if next == nil {
 		return "design not validated"
 	}
-	return next.Text + " · design not validated"
+	return printable(next.Text) + " · design not validated"
 }
 
 func nextStepText(next api.NextStep) string {
 	if next.Meta == "" {
-		return next.Text
+		return printable(next.Text)
 	}
-	return next.Text + " · " + next.Meta
+	return printable(next.Text) + " · " + printable(next.Meta)
 }
 
 // stepText is a line per pull request on the step, or one saying it has none.
 func stepText(step api.StepStatus) string {
-	name := step.Repo
+	name := printable(step.Repo)
 	if step.App != nil {
-		name += " / " + *step.App
+		name += " / " + printable(*step.App)
 	}
 	if len(step.PullRequests) == 0 {
 		return fmt.Sprintf("    %s  no PR yet\n", name)
 	}
 	var b strings.Builder
 	for _, pr := range step.PullRequests {
-		fmt.Fprintf(&b, "    %s  #%d  %s\n", name, pr.Number, pr.StatusLabel)
+		fmt.Fprintf(&b, "    %s  #%d  %s\n", name, pr.Number, printable(pr.StatusLabel))
 	}
 	return b.String()
 }
