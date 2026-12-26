@@ -161,7 +161,7 @@ func firstFailure(logins []config.Login, errs []error) error {
 	}
 	for i, err := range errs {
 		if err != nil {
-			return &pickError{line: fmt.Sprintf("Could not complete the request to %s: %v", strings.TrimRight(logins[i].URL, "/"), err)}
+			return &pickError{line: fmt.Sprintf("Could not complete the request to %s: %s", strings.TrimRight(logins[i].URL, "/"), printable(err.Error()))}
 		}
 	}
 	return nil

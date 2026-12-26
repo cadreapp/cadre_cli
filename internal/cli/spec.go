@@ -101,18 +101,26 @@ func parseSpecRef(ref string) (string, int, bool) {
 	if m == nil {
 		return "", 0, false
 	}
-	number, err := strconv.Atoi(m[2])
-	if err != nil {
-		return "", 0, false
-	}
-	return m[1], number, true
+	number, ok := parseMilestoneNumber(m[2])
+	return m[1], number, ok
+}
+
+// parseMilestoneNumber reads a milestone's number: a whole number from 1, written plainly, so neither 02 nor +2, and
+// small enough for an int. Text that Atoi refuses never reads back the same.
+func parseMilestoneNumber(text string) (int, bool) {
+	number, _ := strconv.Atoi(text)
+	return number, number > 0 && strconv.Itoa(number) == text
+}
+
+func (s *session) milestoneNotFound(slug string, number int) int {
+	fmt.Fprintf(s.env.Stderr, "No milestone %s/%d on %s.\n", slug, number, s.baseURL)
+	return 1
 }
 
 func pullSpec(ctx context.Context, s *session, slug string, number int, output string) int {
 	pulled, err := s.client.PullSpec(ctx, slug, number)
 	if errors.Is(err, api.ErrMilestoneNotFound) {
-		fmt.Fprintf(s.env.Stderr, "No milestone %s/%d on %s.\n", slug, number, s.baseURL)
-		return 1
+		return s.milestoneNotFound(slug, number)
 	}
 	if err != nil {
 		return s.failAPI(err)
@@ -149,8 +157,7 @@ func pushSpec(ctx context.Context, s *session, slug string, number int, file, ba
 	pushed, err := s.client.PushSpec(ctx, slug, number, string(spec), base)
 	switch {
 	case errors.Is(err, api.ErrMilestoneNotFound):
-		fmt.Fprintf(s.env.Stderr, "No milestone %s/%d on %s.\n", slug, number, s.baseURL)
-		return 1
+		return s.milestoneNotFound(slug, number)
 	case errors.Is(err, api.ErrSpecChanged):
 		fmt.Fprintf(s.env.Stderr, "The spec of %s/%d changed since you pulled it. Pull it again.\n", slug, number)
 		return 1

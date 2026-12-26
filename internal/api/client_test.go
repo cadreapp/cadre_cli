@@ -50,6 +50,10 @@ func TestEveryCallMapsTooManyRequests(t *testing.T) {
 		"create project": func(c *api.Client) error { _, err := c.CreateProject(ctx, []byte(`{}`)); return err },
 		"push spec":      func(c *api.Client) error { _, err := c.PushSpec(ctx, "wish-reminders", 2, "x", ""); return err },
 		"pull spec":      func(c *api.Client) error { _, err := c.PullSpec(ctx, "wish-reminders", 2); return err },
+		"claim milestone": func(c *api.Client) error {
+			_, err := c.ClaimMilestone(ctx, "wish-reminders", 2, false)
+			return err
+		},
 		"link pull request": func(c *api.Client) error {
 			_, err := c.LinkPullRequest(ctx, "https://github.com/colette-club/colette-api/pull/418", nil, "")
 			return err
@@ -439,6 +443,74 @@ func TestProjectCallsEscapeTheSlugAndUseTheirVerbs(t *testing.T) {
 	want := []string{"GET /api/projects/a%2Fb", "PUT /api/projects/a%2Fb", "POST /api/projects/a%2Fb/archive", "POST /api/projects/a%2Fb/unarchive"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("requests = %q", got)
+	}
+}
+
+const claimedJSON = `{"slug":"wish-reminders","milestone":2,"claimed":"nothing","yours":false,"under_way":true,"project_owner":{"email":"ada@colette.club","since":"2026-12-16T09:30:00.000000Z"},"milestone_owner":{"email":"theo@colette.club","since":"2026-12-24T22:15:00.000000Z"}}`
+
+func TestClaimMilestone(t *testing.T) {
+	for _, anyway := range []bool{false, true} {
+		var method, path string
+		var body map[string]any
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			method, path = r.Method, r.URL.EscapedPath()
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("body: %v", err)
+			}
+			reply(200, claimedJSON)(w, r)
+		})
+
+		got, err := c.ClaimMilestone(context.Background(), "wish/reminders", 2, anyway)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if method != "POST" || path != "/api/projects/wish%2Freminders/claim" {
+			t.Errorf("request = %s %s", method, path)
+		}
+		if len(body) != 2 || body["milestone"] != 2.0 || body["anyway"] != anyway {
+			t.Errorf("anyway %v: body = %v", anyway, body)
+		}
+		if got.Slug != "wish-reminders" || got.Milestone != 2 || got.Claimed != "nothing" || got.Yours || !got.UnderWay {
+			t.Errorf("claimed = %+v", got)
+		}
+		if got.MilestoneOwner == nil || *got.MilestoneOwner != (api.Owner{Email: "theo@colette.club", Since: time.Date(2026, 12, 24, 22, 15, 0, 0, time.UTC)}) {
+			t.Errorf("milestone owner = %+v", got.MilestoneOwner)
+		}
+		if string(got.Raw) != claimedJSON {
+			t.Errorf("raw = %s", got.Raw)
+		}
+	}
+}
+
+func TestClaimMilestoneStatuses(t *testing.T) {
+	isStatus := func(want int) func(error) bool {
+		return func(err error) bool {
+			var serr *api.StatusError
+			return errors.As(err, &serr) && serr.Status == want
+		}
+	}
+	cases := []struct {
+		status int
+		body   string
+		check  func(error) bool
+	}{
+		{401, `{"error":"unauthorized"}`, func(err error) bool { return errors.Is(err, api.ErrUnauthorized) }},
+		{404, `{"error":"not_found"}`, func(err error) bool { return errors.Is(err, api.ErrProjectNotFound) }},
+		{404, `{"error":"milestone_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrMilestoneNotFound) }},
+		// A server older than the claim has no such route, and its 404 names no error.
+		{404, `{"errors":{"detail":"Not Found"}}`, isStatus(404)},
+		{422, `{"errors":[{"path":"milestone","message":"is invalid"}]}`, func(err error) bool {
+			var verr *api.ValidationError
+			return errors.As(err, &verr) && len(verr.Errors) == 1 && verr.Errors[0].Path == "milestone"
+		}},
+		{500, `oops`, isStatus(500)},
+		{200, `oops`, func(err error) bool { return err != nil }},
+	}
+	for _, tc := range cases {
+		c := newClient(t, reply(tc.status, tc.body))
+		if _, err := c.ClaimMilestone(context.Background(), "wish-reminders", 2, false); !tc.check(err) {
+			t.Errorf("%d %s: err = %v", tc.status, tc.body, err)
+		}
 	}
 }
 
@@ -1437,6 +1509,21 @@ func TestStatusMapsUnauthorized(t *testing.T) {
 }
 
 const projectStatusBody = `{"slug":"wish-reminders","name":"Wish reminders","group":"active","deployed":1,"total":4,"next_step":null,"milestones":[{"number":2,"title":"Set a reminder in the app","state":"can_deploy","state_label":"Can deploy","current":true,"steps":[{"repo":"colette-api","app":null,"pull_requests":[{"number":418,"url":"https://github.com/colette-club/colette-api/pull/418","title":"Add reminders","status":"merged","status_label":"Merged"}]},{"repo":"club-mobile","app":"ios","pull_requests":[]}],"next_step":{"text":"Deploy colette-api","meta":"","pull_requests":[]}}]}`
+
+func TestProjectStatusDecodesOwners(t *testing.T) {
+	c := newClient(t, reply(http.StatusOK, `{"slug":"w","owner":{"email":"ada@colette.club","since":"2026-12-16T09:30:00Z"},"milestones":[{"number":1,"owner":{"email":"theo@colette.club","since":"2026-12-24T22:15:00Z"}},{"number":2,"owner":null}]}`))
+	got, err := c.ProjectStatus(context.Background(), "w")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Owner == nil || *got.Owner != (api.Owner{Email: "ada@colette.club", Since: time.Date(2026, 12, 16, 9, 30, 0, 0, time.UTC)}) {
+		t.Errorf("owner = %+v", got.Owner)
+	}
+	first, second := got.Milestones[0], got.Milestones[1]
+	if first.Owner == nil || *first.Owner != (api.Owner{Email: "theo@colette.club", Since: time.Date(2026, 12, 24, 22, 15, 0, 0, time.UTC)}) || second.Owner != nil {
+		t.Errorf("milestone owners = %+v, %+v", first.Owner, second.Owner)
+	}
+}
 
 func TestProjectStatusEscapesTheSlugAndMapsNotFound(t *testing.T) {
 	var paths []string
