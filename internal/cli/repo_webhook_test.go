@@ -147,6 +147,31 @@ func TestRepoShowWebhookApps(t *testing.T) {
 		"  Render   not tracked\n", "")
 }
 
+// The app's token goes with it, so the call left in its deploy would fail every deploy from then on.
+func TestRepoUnsetWebhookSaysToTakeTheCallOut(t *testing.T) {
+	const webhook, fly = `{"repo":"shop","platform":"webhook","name":"api"}`, `{"repo":"shop","platform":"fly","name":"api"}`
+	takeOut := "Its token went with it: take its call to Cadre out of its deploy, which fails from now on.\n"
+	for _, tc := range []struct {
+		name, body string
+		args       []string
+		want       string
+	}{
+		{"by its name", webhook, []string{"--name", "api"}, "Removed shop's Webhook app api.\n" + takeOut},
+		{"by its platform", webhook, []string{"--platform", "webhook"}, "Removed shop's Webhook app.\n" + takeOut},
+		{"a Fly app", fly, []string{"--name", "api"}, "Removed shop's Fly app api.\n"},
+		{"as JSON", webhook, []string{"--name", "api", "--json"}, webhook},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got linkRequest
+			h := newHarness(t, linkServer(t, 200, tc.body, &got), colette(), nil)
+
+			code := cli.Run(append([]string{"repo", "unset", "shop"}, tc.args...), h.deps)
+
+			h.assertOutput(t, code, 0, tc.want, "")
+		})
+	}
+}
+
 // A webhook app deploys itself: cadre deploy says so before it looks at git, and runs nothing.
 func TestDeployWebhookAppDeploysItself(t *testing.T) {
 	untracked := strings.Replace(webhookTarget, `"tracked":true`, `"tracked":false`, 1)
@@ -196,7 +221,8 @@ func TestWebhookIsDocumentedInStep(t *testing.T) {
 	for command, want := range map[string]string{
 		"set": "--platform webhook connects an app hosted anywhere, whose own deploy tells cadre which commit it now runs. " +
 			"Give it a name with --name, the repo's if left out, and a status URL if it has one. Then run cadre repo token for the token and the call its deploy makes.",
-		"show": "A webhook app that never reported says no deploy reported yet",
+		"show":  "A webhook app that never reported says no deploy reported yet",
+		"unset": "A webhook app's token goes with it, so take its call out of its deploy",
 	} {
 		for name, text := range map[string]string{"help": helpFor(t, srv, "help", "repo", command), "README": string(readme)} {
 			if !strings.Contains(said(text), want) {

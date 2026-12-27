@@ -369,7 +369,8 @@ as a rollback.`,
 					"<repo> --platform <name> [--name <app>]",
 				},
 				about: `--name alone removes that app, whatever its platform. --platform alone removes
-the repo's target there, when the repo has one app on it.`,
+the repo's target there, when the repo has one app on it. A webhook app's token
+goes with it, so take its call out of its deploy.`,
 				flags: []helpRow{
 					{"--name <app>", "The app to remove. Required unless --platform is given"},
 					{"--platform <name>", "The platform to remove the target from"},

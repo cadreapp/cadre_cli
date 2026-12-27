@@ -365,15 +365,21 @@ func renameApp(ctx context.Context, s *session, repo, app, name string) int {
 	return 0
 }
 
-// reportRemoved prints what an unset removed: the server's answer with --json, else a line naming the app if given.
+// reportRemoved prints what an unset removed: the server's answer with --json, else a line naming the app if given, and
+// for a webhook app what its deploy must lose.
 func (s *session) reportRemoved(removed api.Unset, name string) int {
-	switch {
-	case s.asJSON:
+	if s.asJSON {
 		fmt.Fprint(s.env.Stdout, string(removed.Raw))
+		return 0
+	}
+	switch {
 	case name != "":
 		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app %s.\n", oneLine(removed.Repo), displayName(removed.Platform), name)
 	default:
 		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app.\n", oneLine(removed.Repo), displayName(removed.Platform))
+	}
+	if removed.Platform == webhookPlatform {
+		fmt.Fprintln(s.env.Stdout, "Its token went with it: take its call to Cadre out of its deploy, which fails from now on.")
 	}
 	return 0
 }
