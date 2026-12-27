@@ -72,7 +72,7 @@ func linkRefusal(status int, body []byte) error // used for 404, 502 and 503
 func typedAddress(address string) (shown, host string)
 ```
 
-It runs `printable` on the address once, then cuts the text with one regular expression, `^(\s*(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?/+)?(?:[^/?#]*@)?([^/?#]*)(.*)$`, and doesn't parse the address: `url.Parse` refuses addresses the server reads. With new lines gone, the expression matches every text, so there is no other case. A `/`, `?` or `#` left as is in a password ends the host, as in any URL: the server refuses such an address with a 422, which repeats nothing.
+It runs `printable` on the address once, then cuts the text with one regular expression, `^((?:[^/@]*:)?/+)?(?:[^/?#]*@)?([^/?#]*)(.*)$`, and doesn't parse the address: `url.Parse` refuses addresses the server reads. With new lines gone, the expression matches every text, so there is no other case. A `/`, `?` or `#` left as is in a password ends the host, as in any URL: the server refuses such an address with a 422, which repeats nothing.
 
 The texts, exactly:
 
@@ -134,6 +134,7 @@ One more example, after the GitHub ones that link: `cadre pr link https://gitlab
 - A Fable reviewer read the plan before Task 1: 8 findings, all taken.
 - `TestPrLinkErrors`' three hosts and `TestPrLinkNeverRepeatsAPassword` are one table, `TestPrLinkErrorsNameTheCodeHost`: each row compares the whole of stderr, so a user name or password that shows fails it.
 - The final review read `bc8fa05..b168876`: a fresh Fable reviewer (4 minor), a security reader (no finding, partial: it read the files, not the diff) and the repository's checks (pass). Three were fixed: a password behind a leading space, `//` or `https:/`; a comment that said twice the same thing; this list. One stands: `typedAddress` relies on `printable` dropping new lines, and its new-line row fails if that changes.
+- A second round read `b168876..489e9d2`, and the whole diff for security: one low finding, a password behind any other character before the scheme, fixed with a shorter expression. Its two notes stand: a query is shown as typed, as the spec's table has it, and the server receives the address as typed, which production doesn't log.
 
 ## Task 5: the pull request
 
