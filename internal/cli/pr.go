@@ -91,9 +91,9 @@ func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *s
 	return 0
 }
 
-// addressParts cuts an address into its scheme, its host with any port, and the rest, and leaves out its user name and
-// password. It matches any text without a new line.
-var addressParts = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/?#]*@)?([^/?#]*)(.*)$`)
+// addressParts cuts an address into its scheme with the slashes, its host with any port, and the rest. It matches any
+// text without a new line, whatever is missing before the host.
+var addressParts = regexp.MustCompile(`^(\s*(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?/+)?(?:[^/?#]*@)?([^/?#]*)(.*)$`)
 
 // typedAddress is a pull request's address as typed, without its user name and password, and the host it names, port
 // included, both printable. It cuts the text because url.Parse refuses addresses the server reads, such as one ending
