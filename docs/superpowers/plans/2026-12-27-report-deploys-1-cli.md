@@ -99,7 +99,7 @@ curl --fail-with-body --retry 3 --max-time 30 \
 It needs curl 7.76 or later. Run shop's deploys one at a time: the last report wins, so two that overlap can read as a rollback.
 ```
 
-The address comes from the server and lands in a shell command, so it is always single-quoted, with a `'` in it escaped (`'\''`).
+The address comes from the server and lands in a shell command, so it is single-quoted. One that `quotable` refuses, which could end the quotes in sh or fish, is left out as `<address>` and given on a line of its own after the call.
 
 Refusals on stderr, exit 1: `No repo shop on <server>.`; `shop has no app api. Run cadre repo show shop.`, and with no `--name`, `shop has no app shop. Run cadre repo show shop, then pass --name <app>.`; a 422 as `app: <message>`, followed, with no `--name`, by `Pass --name <app> to name another app.`, since the repo's name can find its Fly app.
 
@@ -108,7 +108,7 @@ Two failures get a line of their own after the usual one:
 - the replacing call got no answer, or a 5xx: `The old token may have stopped working. Run cadre repo token shop --name api again.`;
 - a 404 that names no error, from a server older than the endpoint or rolled back: `<server> can't make deploy tokens yet.`, in place of the usual one.
 
-- [ ] Tests first, in `repo_token_test.go`, each with the whole stdout and stderr: a token made, with `--name` and without; the call pasted into `sh`, with a stub `curl` and a stub `git` first on `PATH`, gives `curl` the URL, the header and the commit as three intact arguments, for a plain URL and one holding `'` and `$(…)`; each refusal; the question with both second sentences; at a terminal, `y`, `yes`, `Y` replace, with two requests, `replace` false then true; `n`, an empty line and `y` with no newline keep it, with one request; a piped `y` and no stdin keep it without asking; `--json` prints the body as received, with the question on stderr; a replace that fails after the yes, by a 500, no answer and a 422, only the first two saying the old token may be dead; a 422 with and without `--name`; a 401; an older server's 404; an escape sequence in the token or the URL never reaches the terminal; usage errors (no repo, an extra argument, `--name` without a value or given twice), none reaching the server. In `help_test.go`: `repo token` in `everyCommand`, `everyGroup` and the usage cases; its page says the token is shown once, that replacing stops the old one, and that deploys run one at a time.
+- [ ] Tests first, in `repo_token_test.go`, each with the whole stdout and stderr: a token made, with `--name` and without; the call pasted into `sh`, with a stub `curl` and a stub `git` first on `PATH`, gives `curl` the URL, the header and the commit as three intact arguments, for a plain URL and one holding `$(…)`; one holding a `'` or a `\` stays out of the call; each refusal; the question with both second sentences; at a terminal, `y`, `yes`, `Y` replace, with two requests, `replace` false then true; `n`, an empty line and `y` with no newline keep it, with one request; a piped `y` and no stdin keep it without asking; `--json` prints the body as received, with the question on stderr; a replace that fails after the yes, by a 500, no answer and a 422, only the first two saying the old token may be dead; a 422 with and without `--name`; a 401; an older server's 404; an escape sequence in the token or the URL never reaches the terminal; usage errors (no repo, an extra argument, `--name` without a value or given twice), none reaching the server. In `help_test.go`: `repo token` in `everyCommand`, `everyGroup` and the usage cases; its page says the token is shown once, that replacing stops the old one, and that deploys run one at a time.
 - [ ] `runRepoToken` and its help page.
 - [ ] `answeredYes(out io.Writer)`: `deploy` passes `s.progress()`, `repo token` stderr.
 - [ ] Break check, checks, commit: `feat: cadre repo token`.
@@ -122,7 +122,7 @@ Two failures get a line of their own after the usual one:
 ```text
 Connected shop's app api: its own deploy tells Cadre which commit it runs.
 Status URL: https://api.example.com/up
-Its PRs read Deployed from its first report. Run cadre repo token shop --name api in your own terminal: it gives the app's token and the call to add to its deploy.
+Its PRs read Deployed from its first report. For its token and the call to add to its deploy, run cadre repo token shop --name api in your own terminal.
 ```
 
 Already tracked, the last line is `This changes no token. For a new one, run cadre repo token shop --name api in your own terminal.`
@@ -147,7 +147,11 @@ Already tracked, the last line is `This changes no token. For a new one, run cad
 
 **Rulings and reviewed commits:**
 
-- No https-only check before making a token: the API key, which can do more, already travels on the same request.
+- The token is asked for over https only, as the account commands do: the security reader's finding, which replaced an earlier ruling that no check was needed.
+- README rows landed with their commands, in Tasks 2 and 3, and the README's line limit went from 72 to 73: one row per command.
+- `if !ok` in `runRepoToken` has no test that can fail: `takeFlag` also drops the arguments, so their count gives the same usage error. Every other command has it.
+- After a rename, the text names the app as typed; the address holds its current name, and both work.
+- The final review read up to `8e64d32` (a security reader, the repository's checks and a fresh reviewer: 10 findings, all minor or low, 9 fixed), then `8e64d32..ada80f9` (3 minor, all fixed).
 - The plan was reviewed by a Fable reviewer before Task 1. Every finding was taken: a yes counts at a terminal only, help tests land with their pages, the two failure lines, the `git` stub, the `--name` hint on a 422, and `This changes no token`.
 - `cadre_cli` has no Skills table and no docs pages, so there is no docs task.
 

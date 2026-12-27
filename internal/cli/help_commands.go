@@ -347,7 +347,8 @@ nothing else.
 Run again, it says when the app last reported and asks before replacing the
 token: the old one stops working at once. Only a yes typed at a terminal
 replaces it. The token stops working when whoever made it leaves the
-organization, or the app is removed.
+organization, or the app is removed. It is sent over https only, or from a
+loopback address.
 
 Run a repo's deploys one at a time: the last report wins. An older commit reads
 as a rollback.`,

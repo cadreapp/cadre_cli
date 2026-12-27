@@ -245,6 +245,7 @@ func TestRepoTokenWhenReplacingFails(t *testing.T) {
 		{"the repo removed", tokenAnswer{404, `{"error":"repository_not_found"}`}, false},
 		{"the app removed", tokenAnswer{404, `{"error":"target_not_found"}`}, false},
 		{"a server rolled back", tokenAnswer{404, `{"errors":{"detail":"Not Found"}}`}, false},
+		{"the organization removed", tokenAnswer{404, `{"error":"not_found"}`}, false},
 		{"the app moved to Fly", tokenAnswer{422, `{"errors":[{"path":"app","message":"no"}]}`}, false},
 		{"too many requests", tokenAnswer{429, `{"error":"rate_limited"}`}, false},
 	} {
@@ -279,7 +280,7 @@ func TestRepoTokenPrintsNothingThatDrivesTheTerminal(t *testing.T) {
 // The call is pasted into a shell, with an address the server chose. One that means nothing to a shell reaches curl as
 // one argument.
 func TestRepoTokenCallRunsAsPrinted(t *testing.T) {
-	for _, address := range []string{reportURL, `https://acme.test/$(touch+owned)/a;b?c=d&e=*`} {
+	for _, address := range []string{reportURL, `https://acme.test/$(touch$IFS$9owned)/a;b?c=d&e=*`} {
 		dir := t.TempDir()
 		writeStub(t, dir, "curl", `for a in "$@"; do printf '%s\n' "$a"; done`)
 		writeStub(t, dir, "git", `[ "$*" = "rev-parse HEAD" ] && echo 3c9e1f2abc`)
@@ -400,7 +401,7 @@ func TestRepoTokenIsDocumentedInStep(t *testing.T) {
 			"It prints the token once, with the call to add to the deploy.",
 			"Run again, it says when the app last reported and asks before replacing the token: the old one stops working at once.",
 			"Only a yes typed at a terminal replaces it.",
-			"The token stops working when whoever made it leaves the organization, or the app is removed.",
+			"The token stops working when whoever made it leaves the organization, or the app is removed. It is sent over https only, or from a loopback address.",
 			"Run a repo's deploys one at a time: the last report wins.",
 		} {
 			if !strings.Contains(said, want) {

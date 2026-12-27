@@ -572,7 +572,9 @@ func TestMakeDeployTokenStatuses(t *testing.T) {
 		{404, `{"error":"not_found"}`, isStatus(404)},
 		{500, `{"errors":{"detail":"Internal Server Error"}}`, isStatus(500)},
 		{409, `{"error":"token_exists","last_reported_at":null}`, isStatus(409)},
+		{409, `{"error":"token_exists","made_at":"2026-12-26T09:30:00Z","last_reported_at":"soon"}`, isStatus(409)},
 		{409, `{"error":"busy"}`, isStatus(409)},
+		{409, `{"error":"busy","made_at":"2026-12-26T09:30:00Z"}`, isStatus(409)},
 		{409, `{"error":"token_exists","made_at":"soon","last_reported_at":null}`, isStatus(409)},
 		{422, `{"errors":[{"path":"app","message":"api deploys through Fly"}]}`, func(err error) bool {
 			var verr *api.ValidationError
