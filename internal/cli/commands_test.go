@@ -2096,11 +2096,12 @@ func TestPrLinkErrors(t *testing.T) {
 		want   func(server string) string
 	}{
 		{404, `{"error":"milestone_not_found"}`, func(server string) string { return "No milestone wish-reminders/9 on " + server + ".\n" }},
-		{404, `{"error":"pull_request_not_found"}`, func(string) string { return "GitHub has no pull request at " + prURL + ".\n" }},
-		{503, `{"error":"github_not_connected"}`, func(server string) string {
-			return "GitHub isn't connected on " + server + " yet. An org owner sets it up on its Setup page.\n"
+		{502, `<html></html>`, func(server string) string {
+			return "Could not complete the request to " + server + ": the server answered with an unexpected status 502\n"
 		}},
-		{502, `{"error":"github_unreachable"}`, func(string) string { return "Cadre couldn't reach GitHub. Try again in a minute.\n" }},
+		{503, `<html></html>`, func(server string) string {
+			return "Could not complete the request to " + server + ": the server answered with an unexpected status 503\n"
+		}},
 		{422, `{"errors":[{"path":"url","message":"is in a repo no project names"}]}`, func(string) string { return "url: is in a repo no project names\n" }},
 		{401, `{"error":"unauthorized"}`, func(server string) string {
 			return msgKeyRefused
@@ -2120,10 +2121,44 @@ func TestPrLinkErrors(t *testing.T) {
 	}
 }
 
+func TestPrLinkErrorsNameTheCodeHost(t *testing.T) {
+	for _, c := range []struct{ address, shown, host string }{
+		{prURL, prURL, "github.com"},
+		{"https://gitlab.com/acme/shop/-/merge_requests/7", "https://gitlab.com/acme/shop/-/merge_requests/7", "gitlab.com"},
+		{"https://git.acme.com:8443/acme/shop/pulls/7", "https://git.acme.com:8443/acme/shop/pulls/7", "git.acme.com:8443"},
+		{"https://ada:secret@git.acme.com/acme/shop/pulls/7", "https://git.acme.com/acme/shop/pulls/7", "git.acme.com"},
+	} {
+		for _, tc := range []struct {
+			status int
+			code   string
+			want   func(server string) string
+		}{
+			{404, "pull_request_not_found", func(string) string { return "Cadre found no pull request at " + c.shown + ".\n" }},
+			{503, "github_not_connected", func(server string) string {
+				return server + " isn't connected to " + c.host + " yet. An org owner sets it up on its Setup page.\n"
+			}},
+			{502, "github_unreachable", func(string) string {
+				return "Cadre couldn't read this pull request from " + c.host + ". Try again in a minute. If it keeps failing, check the connection on Cadre's Setup page.\n"
+			}},
+		} {
+			var got linkRequest
+			srv := linkServer(t, tc.status, `{"error":"`+tc.code+`"}`, &got)
+			h := newHarness(t, srv, colette(), nil)
+
+			if code := cli.Run([]string{"pr", "link", c.address, "wish-reminders/9"}, h.deps); code != 1 {
+				t.Errorf("%s %d: code = %d", c.address, tc.status, code)
+			}
+			if want := tc.want(srv.URL); h.errb.String() != want {
+				t.Errorf("%s %d: stderr = %q, want %q", c.address, tc.status, h.errb, want)
+			}
+		}
+	}
+}
+
 func TestPrLinkSyncLimit(t *testing.T) {
 	for _, tc := range []struct{ retryAfter, want string }{
-		{"40", "Cadre has synced as many pull requests as it can for now. Try again in 40s.\n"},
-		{"", "Cadre has synced as many pull requests as it can for now. Try again later.\n"},
+		{"40", "Cadre can't read more pull requests for now. Try again in 40s.\n"},
+		{"", "Cadre can't read more pull requests for now. Try again later.\n"},
 	} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Retry-After", tc.retryAfter)

@@ -699,8 +699,12 @@ func TestLinkPullRequestStatuses(t *testing.T) {
 		{404, `{"error":"milestone_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrMilestoneNotFound) }},
 		{404, `{"error":"pull_request_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrPullRequestNotFound) }},
 		{404, `{"error":"not_found"}`, func(err error) bool { var serr *api.StatusError; return errors.As(err, &serr) && serr.Status == 404 }},
-		{503, `{"error":"github_not_connected"}`, func(err error) bool { return errors.Is(err, api.ErrGitHubNotConnected) }},
-		{502, `{"error":"github_unreachable"}`, func(err error) bool { return errors.Is(err, api.ErrGitHubUnreachable) }},
+		{503, `{"error":"github_not_connected"}`, func(err error) bool { return errors.Is(err, api.ErrCodeHostNotConnected) }},
+		{502, `{"error":"github_unreachable"}`, func(err error) bool { return errors.Is(err, api.ErrCodeHostUnreachable) }},
+		{502, `<html>Bad Gateway</html>`, func(err error) bool { var serr *api.StatusError; return errors.As(err, &serr) && serr.Status == 502 }},
+		{502, `{"error":"upstream_down"}`, func(err error) bool { var serr *api.StatusError; return errors.As(err, &serr) && serr.Status == 502 }},
+		{503, `<html>Bad Gateway</html>`, func(err error) bool { var serr *api.StatusError; return errors.As(err, &serr) && serr.Status == 503 }},
+		{503, `{"error":"upstream_down"}`, func(err error) bool { var serr *api.StatusError; return errors.As(err, &serr) && serr.Status == 503 }},
 		{401, `{"error":"unauthorized"}`, func(err error) bool { return errors.Is(err, api.ErrUnauthorized) }},
 		{422, `{"errors":[{"path":"url","message":"is in a repo no project names"}]}`, func(err error) bool {
 			var verr *api.ValidationError
