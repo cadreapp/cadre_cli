@@ -34,12 +34,12 @@ var (
 	ErrProjectNotFound = errors.New("project not found")
 	// ErrProjectArchived means an update named a project that is archived.
 	ErrProjectArchived = errors.New("project is archived")
-	// ErrPullRequestNotFound means GitHub has no pull request at the URL a link named.
+	// ErrPullRequestNotFound means the code host has no pull request at the URL a link named.
 	ErrPullRequestNotFound = errors.New("pull request not found")
-	// ErrGitHubNotConnected means the server has no GitHub App set up yet.
-	ErrGitHubNotConnected = errors.New("github is not connected")
-	// ErrGitHubUnreachable means the server could not reach GitHub.
-	ErrGitHubUnreachable = errors.New("github is unreachable")
+	// ErrCodeHostNotConnected means the server isn't connected to the pull request's code host yet.
+	ErrCodeHostNotConnected = errors.New("code host is not connected")
+	// ErrCodeHostUnreachable means the server could not read the pull request from its code host.
+	ErrCodeHostUnreachable = errors.New("code host is unreachable")
 	// ErrRepositoryNotFound means the server has no such repo.
 	ErrRepositoryNotFound = errors.New("repository not found")
 	// ErrTargetNotFound means the repo has no target on that platform.
@@ -569,8 +569,9 @@ func claimNotFound(status int, body []byte) error {
 
 // LinkPullRequest links the pull request at prURL to milestone, written <project>/<n>, or unlinks it when milestone
 // is nil. A non-empty app names the step of the milestone's repo the pull request is for. The server reads the pull
-// request from GitHub first. It returns ErrMilestoneNotFound, ErrPullRequestNotFound, ErrGitHubNotConnected,
-// ErrGitHubUnreachable, ErrUnauthorized or a *ValidationError when the server refuses it.
+// request from its code host first. It returns ErrMilestoneNotFound, ErrPullRequestNotFound,
+// ErrCodeHostNotConnected, ErrCodeHostUnreachable, ErrUnauthorized, a *RateLimitedError or a *ValidationError
+// when the server refuses it.
 func (c *Client) LinkPullRequest(ctx context.Context, prURL string, milestone *string, app string) (Linked, error) {
 	var linked Linked
 	payload, err := json.Marshal(linkBody{URL: prURL, Milestone: milestone, App: app})
@@ -587,12 +588,8 @@ func (c *Client) LinkPullRequest(ctx context.Context, prURL string, milestone *s
 		return linked, c.decode(status, resp, &linked)
 	case http.StatusUnauthorized:
 		return linked, ErrUnauthorized
-	case http.StatusNotFound:
-		return linked, linkNotFound(status, resp)
-	case http.StatusServiceUnavailable:
-		return linked, ErrGitHubNotConnected
-	case http.StatusBadGateway:
-		return linked, ErrGitHubUnreachable
+	case http.StatusNotFound, http.StatusBadGateway, http.StatusServiceUnavailable:
+		return linked, linkRefusal(status, resp)
 	case http.StatusUnprocessableEntity:
 		return linked, validationError(status, resp)
 	default:
@@ -607,8 +604,9 @@ type linkBody struct {
 	App       string  `json:"app,omitempty"`
 }
 
-// linkNotFound tells a missing milestone from a pull request GitHub does not have.
-func linkNotFound(status int, body []byte) error {
+// linkRefusal is the error the answer's code names. An answer without one of these codes, such as a proxy's, is a
+// *StatusError. The server sends the two github_ codes whatever the code host, since installed commands read them.
+func linkRefusal(status int, body []byte) error {
 	var answer struct {
 		Error string `json:"error"`
 	}
@@ -618,6 +616,10 @@ func linkNotFound(status int, body []byte) error {
 		return ErrMilestoneNotFound
 	case "pull_request_not_found":
 		return ErrPullRequestNotFound
+	case "github_not_connected":
+		return ErrCodeHostNotConnected
+	case "github_unreachable":
+		return ErrCodeHostUnreachable
 	}
 	return &StatusError{Status: status}
 }

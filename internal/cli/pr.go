@@ -62,10 +62,10 @@ func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *s
 	case errors.Is(err, api.ErrPullRequestNotFound):
 		fmt.Fprintf(s.env.Stderr, "GitHub has no pull request at %s.\n", prURL)
 		return 1
-	case errors.Is(err, api.ErrGitHubNotConnected):
+	case errors.Is(err, api.ErrCodeHostNotConnected):
 		fmt.Fprintf(s.env.Stderr, "GitHub isn't connected on %s yet. An org owner sets it up on its Setup page.\n", s.baseURL)
 		return 1
-	case errors.Is(err, api.ErrGitHubUnreachable):
+	case errors.Is(err, api.ErrCodeHostUnreachable):
 		fmt.Fprintln(s.env.Stderr, "Cadre couldn't reach GitHub. Try again in a minute.")
 		return 1
 	case errors.As(err, &limited):

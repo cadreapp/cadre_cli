@@ -2101,6 +2101,12 @@ func TestPrLinkErrors(t *testing.T) {
 			return "GitHub isn't connected on " + server + " yet. An org owner sets it up on its Setup page.\n"
 		}},
 		{502, `{"error":"github_unreachable"}`, func(string) string { return "Cadre couldn't reach GitHub. Try again in a minute.\n" }},
+		{502, `<html></html>`, func(server string) string {
+			return "Could not complete the request to " + server + ": the server answered with an unexpected status 502\n"
+		}},
+		{503, `<html></html>`, func(server string) string {
+			return "Could not complete the request to " + server + ": the server answered with an unexpected status 503\n"
+		}},
 		{422, `{"errors":[{"path":"url","message":"is in a repo no project names"}]}`, func(string) string { return "url: is in a repo no project names\n" }},
 		{401, `{"error":"unauthorized"}`, func(server string) string {
 			return msgKeyRefused
