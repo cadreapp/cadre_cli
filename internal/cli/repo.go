@@ -13,7 +13,8 @@ import (
 
 // runRepo dispatches `repo set <repo> (--fly-app <app> [--name <app>] [--fly-config <file>]
 // [--status-url <url>|--no-status-url]|--vercel-project <id> [--name <app>] --vercel-dir <folder>
-// [--status-url <url>|--no-status-url]|--platform <name>|[--app-store-app <id>] [--play-package <name>] [--name <app>])`,
+// [--status-url <url>|--no-status-url]|--platform webhook [--name <app>] [--status-url <url>|--no-status-url]|
+// --platform <name>|[--app-store-app <id>] [--play-package <name>] [--name <app>])`,
 // `repo token <repo> [--name <app>]`, `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`, `repo rename <repo> <app> <new-name>` and
 // `repo show <repo>`.
 func runRepo(env Env, asJSON bool, org string, args []string) int {
@@ -54,6 +55,9 @@ func runRepo(env Env, asJSON bool, org string, args []string) int {
 	}
 }
 
+// webhookPlatform is the platform of an app hosted anywhere, whose own deploy tells cadre which commit it runs.
+const webhookPlatform = "webhook"
+
 // repoSetFlags are repo set's flags. Exactly one of flyApp, vercelProject and platform is given.
 type repoSetFlags struct {
 	flyApp, flyConfig, statusURL, platform string
@@ -64,7 +68,7 @@ type repoSetFlags struct {
 
 // takeRepoSetFlags reads repo set's flags out of args, leaving the rest, and reports whether they make one of the
 // three forms: each flag belongs to one form only, except that --status-url and --no-status-url (one of them at most)
-// belong to either app form.
+// belong to either app form and to --platform webhook, which --name names too.
 func takeRepoSetFlags(args []string) (repoSetFlags, []string, bool) {
 	var f repoSetFlags
 	for _, flag := range []struct {
@@ -88,12 +92,13 @@ func takeRepoSetFlags(args []string) (repoSetFlags, []string, bool) {
 		}
 	}
 	setsStatusURL := f.statusURL != "" || f.noStatusURL
+	webhook := strings.EqualFold(f.platform, webhookPlatform)
 	valid := forms == 1 &&
 		(f.flyApp != "" || f.flyConfig == "") &&
-		(f.vercelProject != "" || f.flyApp != "" || !setsStatusURL) &&
+		(f.vercelProject != "" || f.flyApp != "" || webhook || !setsStatusURL) &&
 		(f.statusURL == "" || !f.noStatusURL) &&
 		(f.vercelProject != "" || f.vercelDir == "") &&
-		(f.vercelProject != "" || f.flyApp != "" || f.mobileForm() != "" || f.name == "") &&
+		(f.vercelProject != "" || f.flyApp != "" || f.mobileForm() != "" || webhook || f.name == "") &&
 		(f.vercelProject == "" || f.vercelDir != "")
 	return f, args, valid
 }
@@ -157,6 +162,8 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 	case target.Platform == "mobile":
 		fmt.Fprintf(s.env.Stdout, "Connected %s to its stores%s.\nCadre asks each store which build is public every 15 minutes.\n",
 			oneLine(target.Repo), storeListSuffix(target.Stores))
+	case target.Platform == webhookPlatform:
+		fmt.Fprint(s.env.Stdout, webhookSetText(target))
 	case target.Tracked:
 		fmt.Fprintln(s.env.Stdout, connectedLine(target))
 		if platform == "fly" && name == "" {
@@ -169,6 +176,23 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 		fmt.Fprintf(s.env.Stdout, "cadre can't read %s deploys yet, so %s shows as not tracked.\n", displayName(target.Platform), oneLine(target.Repo))
 	}
 	return 0
+}
+
+// webhookSetText is what set says about a webhook app. It ends by naming the command that gives the app's token, which
+// set never makes: setting an app again must not break its deploys.
+func webhookSetText(t api.Target) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Connected %s's app %s: its own deploy tells Cadre which commit it runs.\n", oneLine(t.Repo), oneLine(t.Name))
+	if line := statusKeptLine(t); line != "" {
+		fmt.Fprintln(&b, line)
+	}
+	command := tokenCommand(oneLine(t.Repo), oneLine(t.Name))
+	if t.Tracked {
+		fmt.Fprintf(&b, "This changes no token. For a new one, run %s in your own terminal.\n", command)
+	} else {
+		fmt.Fprintf(&b, "Its PRs read Deployed from its first report. Run %s in your own terminal: it gives the app's token and the call to add to its deploy.\n", command)
+	}
+	return b.String()
 }
 
 // storeListSuffix is ": " and the stores, or nothing when the answer lists none.
@@ -423,10 +447,14 @@ func commitText(b *api.StoreBuild) string {
 }
 
 // targetState is what show says about a target: its name if it has one, its settings as `key value` pairs sorted by
-// key, the org (team, on Vercel) reading it and its last deploy; or that it is not tracked.
+// key, the org (team, on Vercel) reading it and its last deploy; or that it is not tracked, which for a webhook app
+// means it never reported a deploy.
 func targetState(t api.Target) string {
 	if t.Platform == "mobile" {
 		return mobileState(t)
+	}
+	if !t.Tracked && t.Platform == webhookPlatform {
+		return oneLine(t.Name) + ", no deploy reported yet"
 	}
 	if !t.Tracked {
 		return "not tracked"

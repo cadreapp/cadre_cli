@@ -259,6 +259,7 @@ hand changes with it.`,
 					"<repo> --vercel-project <id> --name <app> --vercel-dir <folder>",
 					"<repo> --vercel-project <id> --vercel-dir <folder>",
 					"<repo> --platform <name>",
+					"<repo> --platform webhook [--name <app>]",
 					"<repo> [--app-store-app <id>] [--play-package <name>]",
 				},
 				about: `The last form is a mobile app: it needs at least one of the two store flags.
@@ -293,8 +294,14 @@ key add and cadre google-play account add. repo show lists each store's build.
 --platform releases connects a repo that ships as releases on GitHub, GitLab or
 Forgejo, published by its own CI: cadre reads its newest published release that
 isn't a pre-release, and a pull request reads Deployed once a release holds it.
-cadre deploy deploys nothing for it. --platform with any other name shows as
-not tracked.`,
+cadre deploy deploys nothing for it.
+
+--platform webhook connects an app hosted anywhere, whose own deploy tells cadre
+which commit it now runs. Give it a name with --name, the repo's if left out,
+and a status URL if it has one. Then run cadre repo token for the token and the
+call its deploy makes.
+
+--platform with any other name shows as not tracked.`,
 				flags: []helpRow{
 					{"--fly-app <app>", "Connect the repo to a Fly app, which cadre then tracks"},
 					{"--fly-config <file>", "The Fly config file it deploys with, for the whole team"},
@@ -307,6 +314,7 @@ not tracked.`,
 					{"--app-store-app <id>", "Connect a mobile app to its App Store app"},
 					{"--play-package <name>", "Connect a mobile app to its Google Play package"},
 					{"--platform <name>", "releases: a repo that ships as releases, tracked"},
+					{"", "webhook: an app whose own deploy reports to cadre"},
 					{"", "Any other name shows as not tracked"},
 					jsonFlag,
 				},
@@ -321,6 +329,7 @@ not tracked.`,
 					"cadre repo set club-app --app-store-app 6443635924",
 					"cadre repo set club-app --play-package club.colette.club --name club",
 					"cadre repo set shop-cli --platform releases",
+					"cadre repo set shop --platform webhook --name api",
 					"cadre repo set shop-site --platform render",
 				},
 			},
@@ -391,7 +400,8 @@ Fly app's. A line under the target gives its status URL, if it has one, and
 whether the app is live: live, not live since when, or not checked yet. Under a
 mobile app, a line per store gives the build that is public there and since
 when, in UTC, the commit it was built from when cadre knows it, and the key or
-service account that reads it.`,
+service account that reads it. A webhook app that never reported says no deploy
+reported yet.`,
 				flags:    []helpRow{jsonFlag},
 				examples: []string{"cadre repo show shop-api"},
 			},
@@ -534,9 +544,10 @@ branch, so a change made in the meantime stops the deploy.
 
 A mobile app deploys nothing: its releases go through the stores. A releases
 app (cadre repo set --platform releases) deploys nothing either: the repo's
-own CI publishes its releases. For a repo whose apps are all mobile or
-releases apps, or with --app naming one, cadre says so and exits 1 before it
-looks at git. A repo with other apps deploys those.`,
+own CI publishes its releases. Nor does a webhook app, as its own deploy
+releases it. For a repo whose apps are all of these, or with --app naming one,
+cadre says so and exits 1 before it looks at git. A repo with other apps
+deploys those.`,
 				flags: []helpRow{
 					{"--app <name>", "Deploy that app alone, by its name, a former name,"},
 					{"", "or its Fly app or Vercel project"},
