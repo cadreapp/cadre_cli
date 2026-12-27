@@ -12,7 +12,7 @@ import (
 const (
 	setWebhook     = `{"repo":"shop","platform":"webhook","name":"api","settings":{},"tracked":false,"account":null,"status_url":null,"status_url_note":null}`
 	setWebhookText = "Connected shop's app api: its own deploy tells Cadre which commit it runs.\n"
-	tokenNextText  = "Its PRs read Deployed from its first report. Run cadre repo token shop --name api in your own terminal: it gives the app's token and the call to add to its deploy.\n"
+	tokenNextText  = "Its PRs read Deployed from its first report. For its token and the call to add to its deploy, run cadre repo token shop --name api in your own terminal.\n"
 
 	webhookTarget    = `{"platform":"webhook","name":"api","settings":{},"tracked":true,"account":null}`
 	refusedOwnDeploy = "colette-api's own deploy releases it, then tells Cadre.\n"
@@ -72,6 +72,34 @@ func TestRepoSetWebhookSendsItsNameAndStatusURL(t *testing.T) {
 	}
 }
 
+// Set with no --name, the app takes the repo's name: beside another one, that adds an app, which may be a slip.
+func TestRepoSetWebhookWithoutANameSaysItIsAFurtherApp(t *testing.T) {
+	set := strings.Replace(setWebhook, `"name":"api"`, `"name":"shop"`, 1)
+	connected := strings.ReplaceAll(setWebhookText+tokenNextText, "api", "shop")
+	const fly = `{"platform":"fly","name":"worker","settings":{"app":"worker"},"tracked":true}`
+	const api, shop = `{"platform":"webhook","name":"api","settings":{}}`, `{"platform":"webhook","name":"shop","settings":{}}`
+	further := "shop now has 3 apps: api, shop, worker. To set another one instead, pass --name <app>.\n"
+	for _, tc := range []struct {
+		name, targets string
+		args          []string
+		want          string
+	}{
+		{"beside another webhook app", api + "," + shop + "," + fly, nil, connected + further},
+		{"its only webhook app", shop + "," + fly, nil, connected},
+		{"named", api + "," + shop + "," + fly, []string{"--name", "shop"}, connected},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var requests []linkRequest
+			srv := severalAppsServer(t, set, `{"name":"shop","github_full_name":"acme/shop","targets":[`+tc.targets+`]}`, &requests)
+			h := newHarness(t, srv, colette(), nil)
+
+			code := cli.Run(append([]string{"repo", "set", "shop", "--platform", "webhook"}, tc.args...), h.deps)
+
+			h.assertOutput(t, code, 0, tc.want, "")
+		})
+	}
+}
+
 func TestRepoSetWebhookJSONIsTheAnswerAsReceived(t *testing.T) {
 	var got linkRequest
 	h := newHarness(t, linkServer(t, 200, setWebhook, &got), colette(), nil)
@@ -105,7 +133,7 @@ func TestRepoSetOtherPlatformsTakeNoNameNorStatusURL(t *testing.T) {
 func TestRepoShowWebhookApps(t *testing.T) {
 	body := `{"name":"shop","github_full_name":"acme/shop","targets":[
 		{"platform":"webhook","name":"api","settings":{},"tracked":true,"account":null,"last_deploy":{"commit":"3c9e1f2abc","deployed_at":"2026-12-27T14:02:00Z"}},
-		{"platform":"webhook","name":"web","settings":{},"tracked":false,"account":null,"last_deploy":null,"status_url":"https://example.com/up","live":"not_checked"},
+		{"platform":"webhook","name":"web\u001b[2J\nFake: line","settings":{},"tracked":false,"account":null,"last_deploy":null,"status_url":"https://example.com/up","live":"not_checked"},
 		{"platform":"render","name":"render","settings":{},"tracked":false,"account":null,"last_deploy":null}]}`
 	var got linkRequest
 	h := newHarness(t, linkServer(t, 200, body, &got), colette(), nil)
@@ -114,7 +142,7 @@ func TestRepoShowWebhookApps(t *testing.T) {
 
 	h.assertOutput(t, code, 0, "shop (acme/shop)\n"+
 		"  Webhook  api, last deploy Dec 27 (3c9e1f2)\n"+
-		"  Webhook  web, no deploy reported yet\n"+
+		"  Webhook  web [2J Fake: line, no deploy reported yet\n"+
 		"  Status URL https://example.com/up: not checked yet\n"+
 		"  Render   not tracked\n", "")
 }
@@ -175,6 +203,12 @@ func TestWebhookIsDocumentedInStep(t *testing.T) {
 				t.Errorf("%s doesn't say %q", name, want)
 			}
 		}
+	}
+	if help, want := said(helpFor(t, srv, "help", "repo", "set")), "A webhook app takes the repo's"; !strings.Contains(help, want) {
+		t.Errorf("the help's --name doesn't say %q", want)
+	}
+	if all := said(string(readme)); strings.Index(all, "with any other name shows as not tracked") < strings.Index(all, "--platform webhook connects") {
+		t.Error("the README says any other name isn't tracked before it says what webhook is")
 	}
 	for name, text := range map[string]string{"help": helpFor(t, srv, "help", "deploy"), "README": string(readme)} {
 		if want := "a webhook app, as its own deploy releases it"; !strings.Contains(said(text), want) {

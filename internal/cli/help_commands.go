@@ -310,6 +310,7 @@ call its deploy makes.
 					{"--vercel-project <id>", "Connect the repo to a Vercel project cadre tracks"},
 					{"--name <app>", "The app's name; on Fly, the Fly app's if left out"},
 					{"", "A new Vercel app needs one"},
+					{"", "A webhook app takes the repo's if left out"},
 					{"--vercel-dir <folder>", "The folder the app deploys from. Vercel only"},
 					{"--app-store-app <id>", "Connect a mobile app to its App Store app"},
 					{"--play-package <name>", "Connect a mobile app to its Google Play package"},
@@ -346,7 +347,7 @@ nothing else.
 Run again, it says when the app last reported and asks before replacing the
 token: the old one stops working at once. Only a yes typed at a terminal
 replaces it. The token stops working when whoever made it leaves the
-organization.
+organization, or the app is removed.
 
 Run a repo's deploys one at a time: the last report wins. An older commit reads
 as a rollback.`,

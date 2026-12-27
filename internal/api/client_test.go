@@ -566,8 +566,12 @@ func TestMakeDeployTokenStatuses(t *testing.T) {
 		{401, `{"error":"unauthorized"}`, func(err error) bool { return errors.Is(err, api.ErrUnauthorized) }},
 		{404, `{"error":"repository_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrRepositoryNotFound) }},
 		{404, `{"error":"target_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrTargetNotFound) }},
-		// A server older than the endpoint has no such route, and its 404 names no error.
-		{404, `{"errors":{"detail":"Not Found"}}`, isStatus(404)},
+		// A server older than the endpoint has no such route, and its 404 names no error. One that has no such
+		// organization names its own.
+		{404, `{"errors":{"detail":"Not Found"}}`, func(err error) bool { return errors.Is(err, api.ErrNoDeployTokens) }},
+		{404, `{"error":"not_found"}`, isStatus(404)},
+		{500, `{"errors":{"detail":"Internal Server Error"}}`, isStatus(500)},
+		{409, `{"error":"token_exists","last_reported_at":null}`, isStatus(409)},
 		{409, `{"error":"busy"}`, isStatus(409)},
 		{409, `{"error":"token_exists","made_at":"soon","last_reported_at":null}`, isStatus(409)},
 		{422, `{"errors":[{"path":"app","message":"api deploys through Fly"}]}`, func(err error) bool {

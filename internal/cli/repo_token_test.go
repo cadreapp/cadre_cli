@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -211,6 +212,9 @@ func TestRepoTokenRefusals(t *testing.T) {
 		{"a server with no such endpoint", named, tokenAnswer{404, `{"errors":{"detail":"Not Found"}}`}, func(server string) string {
 			return server + " can't make deploy tokens yet.\n"
 		}},
+		{"no such organization", named, tokenAnswer{404, `{"error":"not_found"}`}, func(server string) string {
+			return "Could not complete the request to " + server + ": the server answered with an unexpected status 404\n"
+		}},
 		{"a broken server", named, tokenAnswer{500, `oops`}, func(server string) string {
 			return "Could not complete the request to " + server + ": the server answered with an unexpected status 500\n"
 		}},
@@ -263,19 +267,19 @@ func TestRepoTokenWhenReplacingFails(t *testing.T) {
 
 func TestRepoTokenPrintsNothingThatDrivesTheTerminal(t *testing.T) {
 	var calls tokenCalls
-	h := tokenHarness(t, &calls, "", tokenAnswer{201, `{"token":"cadredeploy_\u001b[2Js3cret","url":"https://acme.test/a\u001b[2J\nb"}`})
+	h := tokenHarness(t, &calls, "", tokenAnswer{201, `{"token":"cadredeploy_\u001b[2Js3cret","url":"https://acme.test/a\u001b[2J\nFake: line"}`})
 
 	cli.Run([]string{"repo", "token", "shop", "--name", "api"}, h.deps)
 
-	if out := h.out.String(); strings.Contains(out, "\x1b") || !strings.Contains(out, "\n  cadredeploy_[2Js3cret\n") || !strings.Contains(out, "\n  'https://acme.test/a[2Jb' \\\n") {
+	if out := h.out.String(); strings.Contains(out, "\x1b") || !strings.Contains(out, "\n  cadredeploy_[2Js3cret\n") || !strings.Contains(out, "\nPut in the address yourself: https://acme.test/a[2JFake: line\n") {
 		t.Errorf("stdout = %q", out)
 	}
 }
 
-// The call is pasted into a shell, with an address the server chose: whatever that holds, curl gets it as one
-// argument and the shell runs none of it.
+// The call is pasted into a shell, with an address the server chose. One that means nothing to a shell reaches curl as
+// one argument.
 func TestRepoTokenCallRunsAsPrinted(t *testing.T) {
-	for _, address := range []string{reportURL, `https://acme.test/it's/$(touch owned)/"x"`} {
+	for _, address := range []string{reportURL, `https://acme.test/$(touch+owned)/a;b?c=d&e=*`} {
 		dir := t.TempDir()
 		writeStub(t, dir, "curl", `for a in "$@"; do printf '%s\n' "$a"; done`)
 		writeStub(t, dir, "git", `[ "$*" = "rev-parse HEAD" ] && echo 3c9e1f2abc`)
@@ -301,6 +305,57 @@ func TestRepoTokenCallRunsAsPrinted(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, "owned")); err == nil {
 			t.Errorf("%s: the shell ran what the address holds", address)
 		}
+	}
+}
+
+// One that could end the quotes, in sh or in fish, stays out of the call. The token is still shown: it can't be again.
+func TestRepoTokenLeavesOutAnAddressThatCantBeQuoted(t *testing.T) {
+	for _, address := range []string{`https://acme.test/it's`, `https://acme.test/x\' ; touch owned #`, "https://acme.test/a b"} {
+		body, err := json.Marshal(map[string]string{"token": "cadredeploy_s3cret", "url": address})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var calls tokenCalls
+		h := tokenHarness(t, &calls, "", tokenAnswer{201, string(body)})
+
+		code := cli.Run([]string{"repo", "token", "shop", "--name", "api"}, h.deps)
+
+		want := strings.Replace(madeTokenText, "'"+reportURL+"'", "'<address>'", 1) + "Put in the address yourself: " + address + "\n"
+		h.assertOutput(t, code, 0, want, "")
+	}
+}
+
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }
+
+// A token made and not shown is lost, and the one before it is dead.
+func TestRepoTokenThatCantBePrinted(t *testing.T) {
+	for _, args := range [][]string{{"repo", "token", "shop", "--name", "api"}, {"repo", "token", "shop", "--name", "api", "--json"}} {
+		var calls tokenCalls
+		h := tokenHarness(t, &calls, "", tokenAnswer{201, madeTokenBody})
+		h.deps.Stdout = fullDisk{}
+
+		code := cli.Run(args, h.deps)
+
+		h.assertOutput(t, code, 1, "", "The token was made, but couldn't be shown: no space left on device. Run cadre repo token shop --name api again.\n")
+	}
+}
+
+// A token is sent back over https only, as an account's token is sent.
+func TestRepoTokenOverPlainHTTPAsksForNothing(t *testing.T) {
+	var calls tokenCalls
+	srv := tokenServer(t, &calls, tokenAnswer{201, madeTokenBody})
+	cfg := colette()
+	cfg.Logins[0].URL = "http://colette.cadre.test"
+	h := newHarness(t, srv, cfg, nil)
+	h.deps.HTTP = hostClient(srv)
+
+	code := cli.Run([]string{"repo", "token", "shop", "--name", "api"}, h.deps)
+
+	h.assertOutput(t, code, 1, "", "Cadre sends a key or a token over https only. Sign in to an https address first.\n")
+	if len(calls.paths) != 0 {
+		t.Errorf("calls = %q, want none", calls.paths)
 	}
 }
 
@@ -345,7 +400,7 @@ func TestRepoTokenIsDocumentedInStep(t *testing.T) {
 			"It prints the token once, with the call to add to the deploy.",
 			"Run again, it says when the app last reported and asks before replacing the token: the old one stops working at once.",
 			"Only a yes typed at a terminal replaces it.",
-			"The token stops working when whoever made it leaves the organization.",
+			"The token stops working when whoever made it leaves the organization, or the app is removed.",
 			"Run a repo's deploys one at a time: the last report wins.",
 		} {
 			if !strings.Contains(said, want) {

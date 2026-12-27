@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/cadreapp/cadre_cli/internal/api"
@@ -53,6 +52,10 @@ func runRepoToken(env Env, asJSON bool, org string, args []string) int {
 // giveToken makes the app's token and prints it with the call to add to the app's deploy. A token the app already has
 // is replaced only once a person at a terminal says so.
 func giveToken(ctx context.Context, s *session, app tokenApp) int {
+	if !sendsSafely(s.baseURL) {
+		fmt.Fprintln(s.env.Stderr, msgHTTPS)
+		return 1
+	}
 	made, err := s.client.MakeDeployToken(ctx, app.repo, app.name, false)
 	var exists *api.TokenExistsError
 	if errors.As(err, &exists) {
@@ -67,11 +70,14 @@ func giveToken(ctx context.Context, s *session, app tokenApp) int {
 		return s.tokenFailure(err, app)
 	}
 
+	text := tokenText(app, made)
 	if s.asJSON {
-		fmt.Fprint(s.env.Stdout, string(made.Raw))
-		return 0
+		text = string(made.Raw)
 	}
-	fmt.Fprint(s.env.Stdout, tokenText(app, made))
+	if _, err := fmt.Fprint(s.env.Stdout, text); err != nil {
+		fmt.Fprintf(s.env.Stderr, "The token was made, but couldn't be shown: %v. Run %s again.\n", err, tokenCommand(app.repo, app.name))
+		return 1
+	}
 	return 0
 }
 
@@ -99,9 +105,13 @@ func utcMinute(t time.Time) string {
 	return t.UTC().Format("Jan 2, 15:04") + " UTC"
 }
 
-// tokenText is the token and the call to add to the app's deploy. The address is quoted whole, as it comes from the
-// server and is pasted into a shell.
+// tokenText is the token and the call to add to the app's deploy. The call is pasted into a shell, so an address that
+// can't be quoted safely is left out of it, for the person to put in.
 func tokenText(app tokenApp, made api.DeployToken) string {
+	address, byHand := made.URL, ""
+	if !quotable(made.URL) {
+		address, byHand = "<address>", "Put in the address yourself: "+printable(made.URL)+"\n"
+	}
 	return fmt.Sprintf(`The token of %s, shown only this once:
 
   %s
@@ -110,17 +120,12 @@ func tokenText(app tokenApp, made api.DeployToken) string {
 2. Make this call once a production deploy has succeeded, from the commit it deployed:
 
 curl --fail-with-body --retry 3 --max-time 30 \
-  %s \
+  '%s' \
   -H "Authorization: Bearer $CADRE_DEPLOY_TOKEN" \
   -d commit="$(git rev-parse HEAD)"
 
 It needs curl 7.76 or later. Run %s's deploys one at a time: the last report wins, so two that overlap can read as a rollback.
-`, app, printable(made.Token), app.name, shellQuoted(printable(made.URL)), app.repo)
-}
-
-// shellQuoted is text as one word of a shell command, whatever it holds.
-func shellQuoted(text string) string {
-	return "'" + strings.ReplaceAll(text, "'", `'\''`) + "'"
+%s`, app, printable(made.Token), app.name, address, app.repo, byHand)
 }
 
 // replaceFailure is tokenFailure for a replacing call. Unless the server refused it, the old token may be replaced
@@ -144,19 +149,19 @@ func refused(err error) bool {
 	case errors.As(err, &invalid), errors.As(err, &limited):
 		return true
 	default:
-		return errors.Is(err, api.ErrUnauthorized) || errors.Is(err, api.ErrRepositoryNotFound) || errors.Is(err, api.ErrTargetNotFound)
+		return errors.Is(err, api.ErrUnauthorized) || errors.Is(err, api.ErrRepositoryNotFound) ||
+			errors.Is(err, api.ErrTargetNotFound) || errors.Is(err, api.ErrNoDeployTokens)
 	}
 }
 
 // tokenFailure prints a failed deploy token call to stderr and returns exit code 1.
 func (s *session) tokenFailure(err error, app tokenApp) int {
 	var invalid *api.ValidationError
-	var status *api.StatusError
 	switch {
 	case errors.Is(err, api.ErrTargetNotFound):
 		fmt.Fprintf(s.env.Stderr, "%s has no app %s. Run cadre repo show %s%s.\n",
 			app.repo, app.name, app.repo, app.nameHint(", then pass --name <app>"))
-	case errors.As(err, &status) && status.Status == http.StatusNotFound: // a server without this endpoint
+	case errors.Is(err, api.ErrNoDeployTokens):
 		fmt.Fprintf(s.env.Stderr, "%s can't make deploy tokens yet.\n", s.baseURL)
 	case errors.As(err, &invalid):
 		s.failAPI(err)

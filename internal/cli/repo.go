@@ -15,8 +15,8 @@ import (
 // [--status-url <url>|--no-status-url]|--vercel-project <id> [--name <app>] --vercel-dir <folder>
 // [--status-url <url>|--no-status-url]|--platform webhook [--name <app>] [--status-url <url>|--no-status-url]|
 // --platform <name>|[--app-store-app <id>] [--play-package <name>] [--name <app>])`,
-// `repo token <repo> [--name <app>]`, `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`, `repo rename <repo> <app> <new-name>` and
-// `repo show <repo>`.
+// `repo token <repo> [--name <app>]`, `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`,
+// `repo rename <repo> <app> <new-name>` and `repo show <repo>`.
 func runRepo(env Env, asJSON bool, org string, args []string) int {
 	if len(args) == 0 {
 		return showHelp(env, []string{"repo"})
@@ -164,10 +164,13 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 			oneLine(target.Repo), storeListSuffix(target.Stores))
 	case target.Platform == webhookPlatform:
 		fmt.Fprint(s.env.Stdout, webhookSetText(target))
+		if name == "" {
+			s.sayFurtherApp(ctx, repo, platform, "set another one")
+		}
 	case target.Tracked:
 		fmt.Fprintln(s.env.Stdout, connectedLine(target))
 		if platform == "fly" && name == "" {
-			s.sayFurtherApp(ctx, repo)
+			s.sayFurtherApp(ctx, repo, platform, "move an app")
 		}
 		if line := statusKeptLine(target); line != "" {
 			fmt.Fprintln(s.env.Stdout, line)
@@ -190,7 +193,7 @@ func webhookSetText(t api.Target) string {
 	if t.Tracked {
 		fmt.Fprintf(&b, "This changes no token. For a new one, run %s in your own terminal.\n", command)
 	} else {
-		fmt.Fprintf(&b, "Its PRs read Deployed from its first report. Run %s in your own terminal: it gives the app's token and the call to add to its deploy.\n", command)
+		fmt.Fprintf(&b, "Its PRs read Deployed from its first report. For its token and the call to add to its deploy, run %s in your own terminal.\n", command)
 	}
 	return b.String()
 }
@@ -233,21 +236,21 @@ func statusKeptLine(t api.Target) string {
 	}
 }
 
-// sayFurtherApp says that the repo now has several apps, and how to move one instead of adding another. Two Fly apps
-// trigger it, but it counts and lists every app of the repo. The set already happened, so a failed read of the repo
-// says nothing rather than failing it.
-func (s *session) sayFurtherApp(ctx context.Context, repo string) {
+// sayFurtherApp says that the repo now has several apps, and how to do what the person may have meant, instead, rather
+// than add another. Two apps on platform trigger it, but it counts and lists every app of the repo. The set already
+// happened, so a failed read of the repo says nothing rather than failing it.
+func (s *session) sayFurtherApp(ctx context.Context, repo, platform, instead string) {
 	shown, err := s.client.ShowRepository(ctx, repo, "")
 	if err != nil {
 		return
 	}
-	flyApps := slices.DeleteFunc(slices.Clone(shown.Targets), func(t api.Target) bool { return t.Platform != "fly" })
-	if len(flyApps) < 2 {
+	onPlatform := slices.DeleteFunc(slices.Clone(shown.Targets), func(t api.Target) bool { return !strings.EqualFold(t.Platform, platform) })
+	if len(onPlatform) < 2 {
 		return
 	}
 	apps := slices.Clone(shown.Targets)
 	slices.SortStableFunc(apps, byName)
-	fmt.Fprintf(s.env.Stdout, "%s now has %d apps: %s. To move an app instead, pass --name <app>.\n", repo, len(apps), targetNames(apps))
+	fmt.Fprintf(s.env.Stdout, "%s now has %d apps: %s. To %s instead, pass --name <app>.\n", repo, len(apps), targetNames(apps), instead)
 }
 
 // connectedLine is what set says about a tracked target: what it connected to, under what name when the app's name

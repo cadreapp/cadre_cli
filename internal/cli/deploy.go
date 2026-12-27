@@ -118,8 +118,8 @@ var releasedOutside = []outsideRelease{
 }
 
 // releasedElsewhere is the refusal for a deploy whose apps are all released elsewhere, by the stores, the repo's own CI
-// or the app's own deploy: the app --app names, else every app the repo has. Each platform's reason is said once. A repo with other apps
-// beside them deploys those, and a name no app has is left for pickTargets.
+// or the app's own deploy: the app --app names, else every app the repo has. Each platform's reason is said once. A repo
+// with other apps beside them deploys those, and a name no app has is left for pickTargets.
 func releasedElsewhere(repo api.Repository, flags deployFlags) error {
 	apps := repo.Targets
 	if flags.app != "" {

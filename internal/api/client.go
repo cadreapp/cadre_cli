@@ -44,6 +44,8 @@ var (
 	ErrRepositoryNotFound = errors.New("repository not found")
 	// ErrTargetNotFound means the repo has no target on that platform.
 	ErrTargetNotFound = errors.New("target not found")
+	// ErrNoDeployTokens means the server is older than deploy tokens.
+	ErrNoDeployTokens = errors.New("the server makes no deploy tokens")
 	// ErrPlatformNotConnected means the server has no access to the platform yet.
 	ErrPlatformNotConnected = errors.New("platform is not connected")
 	// ErrPlatformUnreachable means the server could not reach the platform.
@@ -1098,8 +1100,8 @@ type DeployToken struct {
 
 // MakeDeployToken makes the token of the repo's app; app is its name, a former name or its platform name. When the app
 // has one, replace says whether the new one takes its place, which stops the old one at once; without it, the answer
-// is a *TokenExistsError. It returns ErrRepositoryNotFound, ErrTargetNotFound, a *ValidationError or ErrUnauthorized
-// when the server refuses it. No error holds a token.
+// is a *TokenExistsError. It returns ErrRepositoryNotFound, ErrTargetNotFound, ErrNoDeployTokens, a *ValidationError or
+// ErrUnauthorized when the server refuses it. No error holds a token.
 func (c *Client) MakeDeployToken(ctx context.Context, repo, app string, replace bool) (DeployToken, error) {
 	payload, err := json.Marshal(map[string]bool{"replace": replace})
 	if err != nil {
@@ -1113,6 +1115,8 @@ func (c *Client) MakeDeployToken(ctx context.Context, repo, app string, replace 
 	case http.StatusCreated:
 	case http.StatusConflict:
 		return DeployToken{}, tokenConflict(status, resp)
+	case http.StatusNotFound:
+		return DeployToken{}, tokenNotFound(status, resp)
 	default:
 		return DeployToken{}, repositoryStatusError(status, resp)
 	}
@@ -1126,13 +1130,26 @@ func (c *Client) MakeDeployToken(ctx context.Context, repo, app string, replace 
 	return made, nil
 }
 
-// tokenConflict reads a deploy token call's 409. One that isn't about an existing token is an unexpected status.
+// tokenNotFound tells a deploy token call's 404s apart. One that names no error is a server's with no such route.
+func tokenNotFound(status int, body []byte) error {
+	var answer struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	if answer.Error == "" {
+		return ErrNoDeployTokens
+	}
+	return repositoryStatusError(status, body)
+}
+
+// tokenConflict reads a deploy token call's 409. One that doesn't say when the app's token was made is an unexpected
+// status.
 func tokenConflict(status int, body []byte) error {
 	var answer struct {
 		Error string `json:"error"`
 		TokenExistsError
 	}
-	if err := json.Unmarshal(body, &answer); err != nil || answer.Error != "token_exists" {
+	if err := json.Unmarshal(body, &answer); err != nil || answer.Error != "token_exists" || answer.MadeAt.IsZero() {
 		return &StatusError{Status: status}
 	}
 	return &answer.TokenExistsError
