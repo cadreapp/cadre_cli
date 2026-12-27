@@ -379,7 +379,7 @@ func (s *session) reportRemoved(removed api.Unset, name string) int {
 		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app.\n", oneLine(removed.Repo), displayName(removed.Platform))
 	}
 	if removed.Platform == webhookPlatform {
-		fmt.Fprintln(s.env.Stdout, "Its token went with it: take its call to Cadre out of its deploy, which fails from now on.")
+		fmt.Fprintln(s.env.Stdout, "Any token it had went with it. If its deploy calls Cadre, take the call out: it fails from now on.")
 	}
 	return 0
 }

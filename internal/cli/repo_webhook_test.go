@@ -147,10 +147,10 @@ func TestRepoShowWebhookApps(t *testing.T) {
 		"  Render   not tracked\n", "")
 }
 
-// The app's token goes with it, so the call left in its deploy would fail every deploy from then on.
+// Any token the app had goes with it, so a call left in its deploy fails from then on.
 func TestRepoUnsetWebhookSaysToTakeTheCallOut(t *testing.T) {
 	const webhook, fly = `{"repo":"shop","platform":"webhook","name":"api"}`, `{"repo":"shop","platform":"fly","name":"api"}`
-	takeOut := "Its token went with it: take its call to Cadre out of its deploy, which fails from now on.\n"
+	takeOut := "Any token it had went with it. If its deploy calls Cadre, take the call out: it fails from now on.\n"
 	for _, tc := range []struct {
 		name, body string
 		args       []string
