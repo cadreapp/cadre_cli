@@ -69,6 +69,10 @@ func TestEveryCallMapsTooManyRequests(t *testing.T) {
 		},
 		"status":         func(c *api.Client) error { _, err := c.Status(ctx); return err },
 		"project status": func(c *api.Client) error { _, err := c.ProjectStatus(ctx, "wish-reminders"); return err },
+		"make deploy token": func(c *api.Client) error {
+			_, err := c.MakeDeployToken(ctx, "shop", "api", false)
+			return err
+		},
 		"unset target":   func(c *api.Client) error { _, err := c.UnsetTarget(ctx, "colette-site", "render", ""); return err },
 		"add account":    func(c *api.Client) error { _, err := c.AddAccount(ctx, "fly", "acme", "tok"); return err },
 		"remove account": func(c *api.Client) error { _, err := c.RemoveAccount(ctx, "fly", "acme"); return err },
@@ -510,6 +514,125 @@ func TestClaimMilestoneStatuses(t *testing.T) {
 		c := newClient(t, reply(tc.status, tc.body))
 		if _, err := c.ClaimMilestone(context.Background(), "wish-reminders", 2, false); !tc.check(err) {
 			t.Errorf("%d %s: err = %v", tc.status, tc.body, err)
+		}
+	}
+}
+
+const deployTokenJSON = `{"token":"cadredeploy_s3cret","url":"https://acme.usecadre.app/api/repositories/shop/apps/api/deploys"}`
+
+func TestMakeDeployToken(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		var method, path string
+		var body map[string]any
+		c := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+			method, path = r.Method, r.URL.EscapedPath()
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("body: %v", err)
+			}
+			reply(201, deployTokenJSON)(w, r)
+		})
+
+		got, err := c.MakeDeployToken(context.Background(), "shop/x", "a/b", replace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if method != "POST" || path != "/api/repositories/shop%2Fx/apps/a%2Fb/deploy-token" {
+			t.Errorf("request = %s %s", method, path)
+		}
+		if len(body) != 1 || body["replace"] != replace {
+			t.Errorf("replace %v: body = %v", replace, body)
+		}
+		if got.Token != "cadredeploy_s3cret" || got.URL != "https://acme.usecadre.app/api/repositories/shop/apps/api/deploys" {
+			t.Errorf("token = %q, url = %q", got.Token, got.URL)
+		}
+		if string(got.Raw) != deployTokenJSON {
+			t.Errorf("raw = %s", got.Raw)
+		}
+	}
+}
+
+func TestMakeDeployTokenStatuses(t *testing.T) {
+	isStatus := func(want int) func(error) bool {
+		return func(err error) bool {
+			var serr *api.StatusError
+			return errors.As(err, &serr) && serr.Status == want
+		}
+	}
+	for _, tc := range []struct {
+		status int
+		body   string
+		check  func(error) bool
+	}{
+		{401, `{"error":"unauthorized"}`, func(err error) bool { return errors.Is(err, api.ErrUnauthorized) }},
+		{404, `{"error":"repository_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrRepositoryNotFound) }},
+		{404, `{"error":"target_not_found"}`, func(err error) bool { return errors.Is(err, api.ErrTargetNotFound) }},
+		// A server older than the endpoint has no such route, and its 404 names no error. One that has no such
+		// organization names its own.
+		{404, `{"errors":{"detail":"Not Found"}}`, func(err error) bool { return errors.Is(err, api.ErrNoDeployTokens) }},
+		{404, `{"error":"not_found"}`, isStatus(404)},
+		{500, `{"errors":{"detail":"Internal Server Error"}}`, isStatus(500)},
+		{409, `{"error":"token_exists","last_reported_at":null}`, isStatus(409)},
+		{409, `{"error":"token_exists","made_at":"2026-12-26T09:30:00Z","last_reported_at":"soon"}`, isStatus(409)},
+		{409, `{"error":"busy"}`, isStatus(409)},
+		{409, `{"error":"busy","made_at":"2026-12-26T09:30:00Z"}`, isStatus(409)},
+		{409, `{"error":"token_exists","made_at":"soon","last_reported_at":null}`, isStatus(409)},
+		{422, `{"errors":[{"path":"app","message":"api deploys through Fly"}]}`, func(err error) bool {
+			var verr *api.ValidationError
+			return errors.As(err, &verr) && len(verr.Errors) == 1 && verr.Errors[0].Path == "app"
+		}},
+		{500, `oops`, isStatus(500)},
+		{200, deployTokenJSON, isStatus(200)},
+	} {
+		c := newClient(t, reply(tc.status, tc.body))
+		if _, err := c.MakeDeployToken(context.Background(), "shop", "api", false); !tc.check(err) {
+			t.Errorf("%d %s: err = %v", tc.status, tc.body, err)
+		}
+	}
+}
+
+func TestMakeDeployTokenForAnAppThatHasOne(t *testing.T) {
+	made := time.Date(2026, 12, 26, 9, 30, 0, 0, time.UTC)
+	reported := time.Date(2026, 12, 27, 14, 2, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, reportedAt string
+		want             *time.Time
+	}{
+		{"that reported", `"2026-12-27T14:02:00.000000Z"`, &reported},
+		{"that never reported", `null`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newClient(t, reply(409, `{"error":"token_exists","made_at":"2026-12-26T09:30:00.000000Z","last_reported_at":`+tc.reportedAt+`}`))
+
+			_, err := c.MakeDeployToken(context.Background(), "shop", "api", false)
+
+			var exists *api.TokenExistsError
+			if !errors.As(err, &exists) {
+				t.Fatalf("err = %v", err)
+			}
+			if !exists.MadeAt.Equal(made) {
+				t.Errorf("made at %v, want %v", exists.MadeAt, made)
+			}
+			if (exists.LastReportedAt == nil) != (tc.want == nil) || (tc.want != nil && !exists.LastReportedAt.Equal(*tc.want)) {
+				t.Errorf("last reported at %v, want %v", exists.LastReportedAt, tc.want)
+			}
+		})
+	}
+}
+
+// A 201 that lacks a part is no success: the token is given once, and the call can't be made without its address.
+func TestMakeDeployTokenRefusesAnIncompleteAnswer(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"url":"https://acme.usecadre.app/api/repositories/shop/apps/api/deploys"}`: "no token or no url",
+		`{"token":"cadredeploy_s3cret"}`:                                             "no token or no url",
+		`{"token":"cadredeploy_s3cret","url":`:                                       "unexpected end of JSON input",
+	} {
+		c := newClient(t, reply(201, body))
+		_, err := c.MakeDeployToken(context.Background(), "shop", "api", false)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", body, err, want)
+		}
+		if err != nil && strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%s: the error holds the token: %v", body, err)
 		}
 	}
 }

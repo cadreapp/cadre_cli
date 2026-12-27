@@ -114,11 +114,12 @@ type outsideRelease struct{ platform, refusal string }
 var releasedOutside = []outsideRelease{
 	{"mobile", "%s's releases go through the stores."},
 	{"releases", "%s's releases are published by its own CI."},
+	{webhookPlatform, "%s's own deploy releases it, then tells Cadre."},
 }
 
-// releasedElsewhere is the refusal for a deploy whose apps are all released elsewhere, by the stores or the repo's own
-// CI: the app --app names, else every app the repo has. Each platform's reason is said once. A repo with other apps
-// beside them deploys those, and a name no app has is left for pickTargets.
+// releasedElsewhere is the refusal for a deploy whose apps are all released elsewhere, by the stores, the repo's own CI
+// or the app's own deploy: the app --app names, else every app the repo has. Each platform's reason is said once. A repo
+// with other apps beside them deploys those, and a name no app has is left for pickTargets.
 func releasedElsewhere(repo api.Repository, flags deployFlags) error {
 	apps := repo.Targets
 	if flags.app != "" {
@@ -535,7 +536,7 @@ func (s *session) settleOpenItems(next api.NextDeploy, lacking []string, yes boo
 		return true
 	}
 	fmt.Fprint(out, "Deploy anyway? [y/N] ")
-	return s.answeredYes()
+	return s.answeredYes(out)
 }
 
 // nextDeployFailure reports why Cadre didn't say what the deploy needs first. An app Cadre has no card for, as when it
@@ -575,11 +576,11 @@ func oneLine(text string) string {
 }
 
 // answeredYes reads one line. Only y and yes count, and never a line that stdin ended before finishing: with nothing
-// to read, as under Claude Code, the answer is no. Nobody pressed return then, so it ends the question's line itself.
-func (s *session) answeredYes() bool {
+// to read, as under Claude Code, the answer is no. Nobody pressed return then, so it ends the question's line on out.
+func (s *session) answeredYes(out io.Writer) bool {
 	line, err := readLine(s.env.stdin())
 	if err != nil {
-		fmt.Fprintln(s.progress())
+		fmt.Fprintln(out)
 		return false
 	}
 	answer := strings.ToLower(strings.TrimSpace(line))

@@ -44,6 +44,8 @@ var (
 	ErrRepositoryNotFound = errors.New("repository not found")
 	// ErrTargetNotFound means the repo has no target on that platform.
 	ErrTargetNotFound = errors.New("target not found")
+	// ErrNoDeployTokens means the server is older than deploy tokens.
+	ErrNoDeployTokens = errors.New("the server makes no deploy tokens")
 	// ErrPlatformNotConnected means the server has no access to the platform yet.
 	ErrPlatformNotConnected = errors.New("platform is not connected")
 	// ErrPlatformUnreachable means the server could not reach the platform.
@@ -63,6 +65,16 @@ type AccountInUseError struct{ Repos []string }
 
 func (e *AccountInUseError) Error() string {
 	return "account is in use by " + strings.Join(e.Repos, ", ")
+}
+
+// TokenExistsError is the server's 409 for making a deploy token for an app that has one. That one keeps working.
+type TokenExistsError struct {
+	MadeAt         time.Time  `json:"made_at"`
+	LastReportedAt *time.Time `json:"last_reported_at"` // nil when the app never reported a deploy
+}
+
+func (e *TokenExistsError) Error() string {
+	return "the app already has a deploy token"
 }
 
 // ForbiddenError is the server's 403 for a change only an owner of the organization may make. Message is the
@@ -1076,6 +1088,71 @@ func (c *Client) RenameApp(ctx context.Context, repo, app, name string) (Renamed
 	}
 	renamed.Raw = resp
 	return renamed, c.decode(status, resp, &renamed)
+}
+
+// DeployToken is the token an app reports its deploys with, which no later answer gives again, and the address it
+// reports them to. Raw holds the response body as received.
+type DeployToken struct {
+	Token string `json:"token"`
+	URL   string `json:"url"`
+	Raw   []byte `json:"-"`
+}
+
+// MakeDeployToken makes the token of the repo's app; app is its name, a former name or its platform name. When the app
+// has one, replace says whether the new one takes its place, which stops the old one at once; without it, the answer
+// is a *TokenExistsError. It returns ErrRepositoryNotFound, ErrTargetNotFound, ErrNoDeployTokens, a *ValidationError or
+// ErrUnauthorized when the server refuses it. No error holds a token.
+func (c *Client) MakeDeployToken(ctx context.Context, repo, app string, replace bool) (DeployToken, error) {
+	payload, err := json.Marshal(map[string]bool{"replace": replace})
+	if err != nil {
+		return DeployToken{}, err
+	}
+	status, resp, err := c.do(ctx, http.MethodPost, repositoryPath(repo, "/apps/"+url.PathEscape(app)+"/deploy-token"), payload)
+	if err != nil {
+		return DeployToken{}, err
+	}
+	switch status {
+	case http.StatusCreated:
+	case http.StatusConflict:
+		return DeployToken{}, tokenConflict(status, resp)
+	case http.StatusNotFound:
+		return DeployToken{}, tokenNotFound(status, resp)
+	default:
+		return DeployToken{}, repositoryStatusError(status, resp)
+	}
+	made := DeployToken{Raw: resp}
+	if err := c.decode(status, resp, &made); err != nil {
+		return DeployToken{}, err
+	}
+	if made.Token == "" || made.URL == "" {
+		return DeployToken{}, c.unexpected(status, errors.New("no token or no url"))
+	}
+	return made, nil
+}
+
+// tokenNotFound tells a deploy token call's 404s apart. One that names no error is a server's with no such route.
+func tokenNotFound(status int, body []byte) error {
+	var answer struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(body, &answer)
+	if answer.Error == "" {
+		return ErrNoDeployTokens
+	}
+	return repositoryStatusError(status, body)
+}
+
+// tokenConflict reads a deploy token call's 409. One that doesn't say when the app's token was made is an unexpected
+// status.
+func tokenConflict(status int, body []byte) error {
+	var answer struct {
+		Error string `json:"error"`
+		TokenExistsError
+	}
+	if err := json.Unmarshal(body, &answer); err != nil || answer.Error != "token_exists" || answer.MadeAt.IsZero() {
+		return &StatusError{Status: status}
+	}
+	return &answer.TokenExistsError
 }
 
 // Account is a platform account added with its token; Apps is how many apps the token reads. The token is never

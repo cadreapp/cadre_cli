@@ -13,9 +13,10 @@ import (
 
 // runRepo dispatches `repo set <repo> (--fly-app <app> [--name <app>] [--fly-config <file>]
 // [--status-url <url>|--no-status-url]|--vercel-project <id> [--name <app>] --vercel-dir <folder>
-// [--status-url <url>|--no-status-url]|--platform <name>|[--app-store-app <id>] [--play-package <name>] [--name <app>])`,
-// `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`, `repo rename <repo> <app> <new-name>` and
-// `repo show <repo>`.
+// [--status-url <url>|--no-status-url]|--platform webhook [--name <app>] [--status-url <url>|--no-status-url]|
+// --platform <name>|[--app-store-app <id>] [--play-package <name>] [--name <app>])`,
+// `repo token <repo> [--name <app>]`, `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`,
+// `repo rename <repo> <app> <new-name>` and `repo show <repo>`.
 func runRepo(env Env, asJSON bool, org string, args []string) int {
 	if len(args) == 0 {
 		return showHelp(env, []string{"repo"})
@@ -24,6 +25,8 @@ func runRepo(env Env, asJSON bool, org string, args []string) int {
 	switch args[0] {
 	case "set":
 		return runRepoSet(env, asJSON, org, rest)
+	case "token":
+		return runRepoToken(env, asJSON, org, rest)
 	case "unset":
 		platform, rest, ok := takeFlag(rest, "--platform")
 		if !ok {
@@ -52,6 +55,9 @@ func runRepo(env Env, asJSON bool, org string, args []string) int {
 	}
 }
 
+// webhookPlatform is the platform of an app hosted anywhere, whose own deploy tells cadre which commit it runs.
+const webhookPlatform = "webhook"
+
 // repoSetFlags are repo set's flags. Exactly one of flyApp, vercelProject and platform is given.
 type repoSetFlags struct {
 	flyApp, flyConfig, statusURL, platform string
@@ -62,7 +68,7 @@ type repoSetFlags struct {
 
 // takeRepoSetFlags reads repo set's flags out of args, leaving the rest, and reports whether they make one of the
 // three forms: each flag belongs to one form only, except that --status-url and --no-status-url (one of them at most)
-// belong to either app form.
+// belong to either app form and to --platform webhook, which --name names too.
 func takeRepoSetFlags(args []string) (repoSetFlags, []string, bool) {
 	var f repoSetFlags
 	for _, flag := range []struct {
@@ -86,12 +92,13 @@ func takeRepoSetFlags(args []string) (repoSetFlags, []string, bool) {
 		}
 	}
 	setsStatusURL := f.statusURL != "" || f.noStatusURL
+	webhook := strings.EqualFold(f.platform, webhookPlatform)
 	valid := forms == 1 &&
 		(f.flyApp != "" || f.flyConfig == "") &&
-		(f.vercelProject != "" || f.flyApp != "" || !setsStatusURL) &&
+		(f.vercelProject != "" || f.flyApp != "" || webhook || !setsStatusURL) &&
 		(f.statusURL == "" || !f.noStatusURL) &&
 		(f.vercelProject != "" || f.vercelDir == "") &&
-		(f.vercelProject != "" || f.flyApp != "" || f.mobileForm() != "" || f.name == "") &&
+		(f.vercelProject != "" || f.flyApp != "" || f.mobileForm() != "" || webhook || f.name == "") &&
 		(f.vercelProject == "" || f.vercelDir != "")
 	return f, args, valid
 }
@@ -155,10 +162,15 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 	case target.Platform == "mobile":
 		fmt.Fprintf(s.env.Stdout, "Connected %s to its stores%s.\nCadre asks each store which build is public every 15 minutes.\n",
 			oneLine(target.Repo), storeListSuffix(target.Stores))
+	case target.Platform == webhookPlatform:
+		fmt.Fprint(s.env.Stdout, webhookSetText(target))
+		if name == "" {
+			s.sayFurtherApp(ctx, repo, platform, "set another one")
+		}
 	case target.Tracked:
 		fmt.Fprintln(s.env.Stdout, connectedLine(target))
 		if platform == "fly" && name == "" {
-			s.sayFurtherApp(ctx, repo)
+			s.sayFurtherApp(ctx, repo, platform, "move an app")
 		}
 		if line := statusKeptLine(target); line != "" {
 			fmt.Fprintln(s.env.Stdout, line)
@@ -167,6 +179,23 @@ func setTarget(ctx context.Context, s *session, repo, platform, name string, set
 		fmt.Fprintf(s.env.Stdout, "cadre can't read %s deploys yet, so %s shows as not tracked.\n", displayName(target.Platform), oneLine(target.Repo))
 	}
 	return 0
+}
+
+// webhookSetText is what set says about a webhook app. It ends by naming the command that gives the app's token, which
+// set never makes: setting an app again must not break its deploys.
+func webhookSetText(t api.Target) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "Connected %s's app %s: its own deploy tells Cadre which commit it runs.\n", oneLine(t.Repo), oneLine(t.Name))
+	if line := statusKeptLine(t); line != "" {
+		fmt.Fprintln(&b, line)
+	}
+	command := tokenCommand(oneLine(t.Repo), oneLine(t.Name))
+	if t.Tracked {
+		fmt.Fprintf(&b, "This changes no token. For a new one, run %s in your own terminal.\n", command)
+	} else {
+		fmt.Fprintf(&b, "Its PRs read Deployed from its first report. For its token and the call to add to its deploy, run %s in your own terminal.\n", command)
+	}
+	return b.String()
 }
 
 // storeListSuffix is ": " and the stores, or nothing when the answer lists none.
@@ -207,21 +236,21 @@ func statusKeptLine(t api.Target) string {
 	}
 }
 
-// sayFurtherApp says that the repo now has several apps, and how to move one instead of adding another. Two Fly apps
-// trigger it, but it counts and lists every app of the repo. The set already happened, so a failed read of the repo
-// says nothing rather than failing it.
-func (s *session) sayFurtherApp(ctx context.Context, repo string) {
+// sayFurtherApp says that the repo now has several apps, and how to do what the person may have meant, instead, rather
+// than add another. Two apps on platform trigger it, but it counts and lists every app of the repo. The set already
+// happened, so a failed read of the repo says nothing rather than failing it.
+func (s *session) sayFurtherApp(ctx context.Context, repo, platform, instead string) {
 	shown, err := s.client.ShowRepository(ctx, repo, "")
 	if err != nil {
 		return
 	}
-	flyApps := slices.DeleteFunc(slices.Clone(shown.Targets), func(t api.Target) bool { return t.Platform != "fly" })
-	if len(flyApps) < 2 {
+	onPlatform := slices.DeleteFunc(slices.Clone(shown.Targets), func(t api.Target) bool { return !strings.EqualFold(t.Platform, platform) })
+	if len(onPlatform) < 2 {
 		return
 	}
 	apps := slices.Clone(shown.Targets)
 	slices.SortStableFunc(apps, byName)
-	fmt.Fprintf(s.env.Stdout, "%s now has %d apps: %s. To move an app instead, pass --name <app>.\n", repo, len(apps), targetNames(apps))
+	fmt.Fprintf(s.env.Stdout, "%s now has %d apps: %s. To %s instead, pass --name <app>.\n", repo, len(apps), targetNames(apps), instead)
 }
 
 // connectedLine is what set says about a tracked target: what it connected to, under what name when the app's name
@@ -336,15 +365,21 @@ func renameApp(ctx context.Context, s *session, repo, app, name string) int {
 	return 0
 }
 
-// reportRemoved prints what an unset removed: the server's answer with --json, else a line naming the app if given.
+// reportRemoved prints what an unset removed: the server's answer with --json, else a line naming the app if given, and
+// for a webhook app what its deploy must lose.
 func (s *session) reportRemoved(removed api.Unset, name string) int {
-	switch {
-	case s.asJSON:
+	if s.asJSON {
 		fmt.Fprint(s.env.Stdout, string(removed.Raw))
+		return 0
+	}
+	switch {
 	case name != "":
 		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app %s.\n", oneLine(removed.Repo), displayName(removed.Platform), name)
 	default:
 		fmt.Fprintf(s.env.Stdout, "Removed %s's %s app.\n", oneLine(removed.Repo), displayName(removed.Platform))
+	}
+	if removed.Platform == webhookPlatform {
+		fmt.Fprintln(s.env.Stdout, "Any token it had went with it. If its deploy calls Cadre, take the call out: it fails from now on.")
 	}
 	return 0
 }
@@ -421,10 +456,14 @@ func commitText(b *api.StoreBuild) string {
 }
 
 // targetState is what show says about a target: its name if it has one, its settings as `key value` pairs sorted by
-// key, the org (team, on Vercel) reading it and its last deploy; or that it is not tracked.
+// key, the org (team, on Vercel) reading it and its last deploy; or that it is not tracked, which for a webhook app
+// means it never reported a deploy.
 func targetState(t api.Target) string {
 	if t.Platform == "mobile" {
 		return mobileState(t)
+	}
+	if !t.Tracked && t.Platform == webhookPlatform {
+		return oneLine(t.Name) + ", no deploy reported yet"
 	}
 	if !t.Tracked {
 		return "not tracked"

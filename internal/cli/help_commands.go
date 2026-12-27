@@ -19,7 +19,7 @@ var helpGroups = []groupHelp{
 	{"project", "Register, change and archive projects, and claim milestones"},
 	{"spec", "Read and write milestone specs"},
 	{"pr", "Link pull requests to milestones"},
-	{"repo", "Say where repos deploy"},
+	{"repo", "Say where repos deploy, and make the tokens apps report with"},
 	{"fly", "Connect Fly orgs, so cadre can read their apps' deploys"},
 	{"fly org", "Connect Fly orgs, so cadre can read their apps' deploys"},
 	{"vercel", "Connect Vercel teams, so cadre can read their apps' deploys"},
@@ -259,6 +259,7 @@ hand changes with it.`,
 					"<repo> --vercel-project <id> --name <app> --vercel-dir <folder>",
 					"<repo> --vercel-project <id> --vercel-dir <folder>",
 					"<repo> --platform <name>",
+					"<repo> --platform webhook [--name <app>]",
 					"<repo> [--app-store-app <id>] [--play-package <name>]",
 				},
 				about: `The last form is a mobile app: it needs at least one of the two store flags.
@@ -293,8 +294,14 @@ key add and cadre google-play account add. repo show lists each store's build.
 --platform releases connects a repo that ships as releases on GitHub, GitLab or
 Forgejo, published by its own CI: cadre reads its newest published release that
 isn't a pre-release, and a pull request reads Deployed once a release holds it.
-cadre deploy deploys nothing for it. --platform with any other name shows as
-not tracked.`,
+cadre deploy deploys nothing for it.
+
+--platform webhook connects an app hosted anywhere, whose own deploy tells cadre
+which commit it now runs. Give it a name with --name, the repo's if left out,
+and a status URL if it has one. Then run cadre repo token for the token and the
+call its deploy makes.
+
+--platform with any other name shows as not tracked.`,
 				flags: []helpRow{
 					{"--fly-app <app>", "Connect the repo to a Fly app, which cadre then tracks"},
 					{"--fly-config <file>", "The Fly config file it deploys with, for the whole team"},
@@ -303,10 +310,12 @@ not tracked.`,
 					{"--vercel-project <id>", "Connect the repo to a Vercel project cadre tracks"},
 					{"--name <app>", "The app's name; on Fly, the Fly app's if left out"},
 					{"", "A new Vercel app needs one"},
+					{"", "A webhook app takes the repo's if left out"},
 					{"--vercel-dir <folder>", "The folder the app deploys from. Vercel only"},
 					{"--app-store-app <id>", "Connect a mobile app to its App Store app"},
 					{"--play-package <name>", "Connect a mobile app to its Google Play package"},
 					{"--platform <name>", "releases: a repo that ships as releases, tracked"},
+					{"", "webhook: an app whose own deploy reports to cadre"},
 					{"", "Any other name shows as not tracked"},
 					jsonFlag,
 				},
@@ -321,7 +330,35 @@ not tracked.`,
 					"cadre repo set club-app --app-store-app 6443635924",
 					"cadre repo set club-app --play-package club.colette.club --name club",
 					"cadre repo set shop-cli --platform releases",
+					"cadre repo set shop --platform webhook --name api",
 					"cadre repo set shop-site --platform render",
+				},
+			},
+			{
+				name:    "repo token",
+				summary: "Make the token an app reports its deploys with",
+				forms:   []string{"<repo> [--name <app>]"},
+				about: `For an app set with cadre repo set <repo> --platform webhook, whose own deploy
+tells cadre which commit it now runs. It prints the token once, with the call to
+add to the deploy. Run it in your own terminal, and save the token as a secret
+where the deploy runs. The token reports that one app's deploys, and does
+nothing else.
+
+Run again, it says when the app last reported and asks before replacing the
+token: the old one stops working at once. Only a yes typed at a terminal
+replaces it. The token stops working when whoever made it leaves the
+organization, or the app is removed. It is sent over https only, or from a
+loopback address.
+
+Run a repo's deploys one at a time: the last report wins. An older commit reads
+as a rollback.`,
+				flags: []helpRow{
+					{"--name <app>", "The app's name; the repo's if left out"},
+					jsonFlag,
+				},
+				examples: []string{
+					"cadre repo token shop",
+					"cadre repo token shop --name api",
 				},
 			},
 			{
@@ -332,7 +369,8 @@ not tracked.`,
 					"<repo> --platform <name> [--name <app>]",
 				},
 				about: `--name alone removes that app, whatever its platform. --platform alone removes
-the repo's target there, when the repo has one app on it.`,
+the repo's target there, when the repo has one app on it. A webhook app's token
+goes with it, so take its call out of its deploy.`,
 				flags: []helpRow{
 					{"--name <app>", "The app to remove. Required unless --platform is given"},
 					{"--platform <name>", "The platform to remove the target from"},
@@ -365,7 +403,8 @@ Fly app's. A line under the target gives its status URL, if it has one, and
 whether the app is live: live, not live since when, or not checked yet. Under a
 mobile app, a line per store gives the build that is public there and since
 when, in UTC, the commit it was built from when cadre knows it, and the key or
-service account that reads it.`,
+service account that reads it. A webhook app that never reported says no deploy
+reported yet.`,
 				flags:    []helpRow{jsonFlag},
 				examples: []string{"cadre repo show shop-api"},
 			},
@@ -508,9 +547,10 @@ branch, so a change made in the meantime stops the deploy.
 
 A mobile app deploys nothing: its releases go through the stores. A releases
 app (cadre repo set --platform releases) deploys nothing either: the repo's
-own CI publishes its releases. For a repo whose apps are all mobile or
-releases apps, or with --app naming one, cadre says so and exits 1 before it
-looks at git. A repo with other apps deploys those.`,
+own CI publishes its releases. Nor does a webhook app, as its own deploy
+releases it. For a repo whose apps are all of these, or with --app naming one,
+cadre says so and exits 1 before it looks at git. A repo with other apps
+deploys those.`,
 				flags: []helpRow{
 					{"--app <name>", "Deploy that app alone, by its name, a former name,"},
 					{"", "or its Fly app or Vercel project"},
