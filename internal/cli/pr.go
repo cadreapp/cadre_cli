@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 
 	"github.com/cadreapp/cadre_cli/internal/api"
 )
@@ -54,23 +55,24 @@ func linkTarget(rest []string, none bool) (*string, []string, bool) {
 
 func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *string, app string) int {
 	linked, err := s.client.LinkPullRequest(ctx, prURL, milestone, app)
+	shown, host := typedAddress(prURL)
 	var limited *api.RateLimitedError
 	switch {
 	case errors.Is(err, api.ErrMilestoneNotFound) && milestone != nil:
 		fmt.Fprintf(s.env.Stderr, "No milestone %s on %s.\n", *milestone, s.baseURL)
 		return 1
 	case errors.Is(err, api.ErrPullRequestNotFound):
-		fmt.Fprintf(s.env.Stderr, "GitHub has no pull request at %s.\n", prURL)
+		fmt.Fprintf(s.env.Stderr, "Cadre found no pull request at %s.\n", shown)
 		return 1
 	case errors.Is(err, api.ErrCodeHostNotConnected):
-		fmt.Fprintf(s.env.Stderr, "GitHub isn't connected on %s yet. An org owner sets it up on its Setup page.\n", s.baseURL)
+		fmt.Fprintf(s.env.Stderr, "%s isn't connected to %s yet. An org owner sets it up on its Setup page.\n", s.baseURL, host)
 		return 1
 	case errors.Is(err, api.ErrCodeHostUnreachable):
-		fmt.Fprintln(s.env.Stderr, "Cadre couldn't reach GitHub. Try again in a minute.")
+		fmt.Fprintf(s.env.Stderr, "Cadre couldn't read this pull request from %s. Try again in a minute. If it keeps failing, check the connection on Cadre's Setup page.\n", host)
 		return 1
 	case errors.As(err, &limited):
 		// The server limits linking by organization and person, not by address.
-		fmt.Fprintf(s.env.Stderr, "Cadre has synced as many pull requests as it can for now. %s\n", tryAgain(limited.RetryAfter))
+		fmt.Fprintf(s.env.Stderr, "Cadre can't read more pull requests for now. %s\n", tryAgain(limited.RetryAfter))
 		return 1
 	case err != nil:
 		return s.failAPI(err)
@@ -87,6 +89,18 @@ func linkPullRequest(ctx context.Context, s *session, prURL string, milestone *s
 		fmt.Fprintf(s.env.Stdout, "Linked %s #%d to %s: %s\n", printable(linked.Repo), linked.Number, printable(*linked.Milestone), printable(text(linked.ProjectURL)))
 	}
 	return 0
+}
+
+// addressParts cuts an address into its scheme, its host with any port, and the rest, and leaves out its user name and
+// password. It matches any text without a new line.
+var addressParts = regexp.MustCompile(`^([a-zA-Z][a-zA-Z0-9+.-]*://)?(?:[^/?#]*@)?([^/?#]*)(.*)$`)
+
+// typedAddress is a pull request's address as typed, without its user name and password, and the host it names, port
+// included, both printable. It cuts the text because url.Parse refuses addresses the server reads, such as one ending
+// in ?q=100%#50%.
+func typedAddress(address string) (shown, host string) {
+	parts := addressParts.FindStringSubmatch(printable(address))
+	return parts[1] + parts[2] + parts[3], parts[2]
 }
 
 // text is the string p points to, or "" when p is nil.
