@@ -809,3 +809,18 @@ func TestReadmeDocumentsLoginsPerOrganization(t *testing.T) {
 		t.Errorf("README has %d lines, want 73 at most", n)
 	}
 }
+
+func TestPrLinkHelpNamesEveryHost(t *testing.T) {
+	srv, _ := helpServer(t)
+	said := strings.Join(strings.Fields(helpFor(t, srv, "help", "pr", "link")), " ")
+
+	for _, want := range []string{
+		"<pr-url> is the pull request's address on GitHub, GitLab or Forgejo.",
+		"That line wins at the pull request's next sync, so an app set by hand changes with it.",
+		"cadre pr link https://gitlab.com/acme/shop/-/merge_requests/37 live-scores/2",
+	} {
+		if !strings.Contains(said, want) {
+			t.Errorf("the help of pr link doesn't say %q", want)
+		}
+	}
+}
