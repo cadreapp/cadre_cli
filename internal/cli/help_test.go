@@ -45,7 +45,7 @@ var (
 	everyCommand = []string{
 		"login", "whoami", "orgs", "logout", "status",
 		"project create", "project pull", "project update", "project archive", "project unarchive", "project claim",
-		"spec pull", "spec push", "pr link", "repo set", "repo unset", "repo rename", "repo show",
+		"spec pull", "spec push", "pr link", "repo set", "repo token", "repo unset", "repo rename", "repo show",
 		"fly org add", "fly org remove", "vercel team add", "vercel team remove",
 		"app-store key add", "app-store key remove", "google-play account add", "google-play account remove", "link", "deploy", "upgrade", "version", "help",
 	}
@@ -53,7 +53,7 @@ var (
 		"project":             {"create", "pull", "update", "archive", "unarchive", "claim"},
 		"spec":                {"pull", "push"},
 		"pr":                  {"link"},
-		"repo":                {"set", "unset", "rename", "show"},
+		"repo":                {"set", "token", "unset", "rename", "show"},
 		"fly":                 {"org add", "org remove"},
 		"fly org":             {"add", "remove"},
 		"vercel":              {"team add", "team remove"},
@@ -166,6 +166,7 @@ func TestHelpFlagNeverRunsTheCommand(t *testing.T) {
 		{"spec", "pull", "-h", "wish-reminders/2"},
 		{"pr", "link", prURL, "--none", "--help"},
 		{"repo", "show", "--help"},
+		{"repo", "token", "shop", "--name", "api", "-h"},
 		{"link", "--help"},
 		{"deploy", "--help"},
 		{"deploy", "colette-api", "--yes", "-h"},
@@ -804,7 +805,7 @@ func TestReadmeDocumentsLoginsPerOrganization(t *testing.T) {
 	if !strings.Contains(readme, "\ntest -z \"$(gofmt -l .)\" && go vet ./... && go test ./...\n") {
 		t.Errorf("README doesn't give the checks command a line of its own")
 	}
-	if n := strings.Count(readme, "\n"); n > 72 {
-		t.Errorf("README has %d lines, want 72 at most", n)
+	if n := strings.Count(readme, "\n"); n > 73 {
+		t.Errorf("README has %d lines, want 73 at most", n)
 	}
 }

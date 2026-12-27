@@ -535,7 +535,7 @@ func (s *session) settleOpenItems(next api.NextDeploy, lacking []string, yes boo
 		return true
 	}
 	fmt.Fprint(out, "Deploy anyway? [y/N] ")
-	return s.answeredYes()
+	return s.answeredYes(out)
 }
 
 // nextDeployFailure reports why Cadre didn't say what the deploy needs first. An app Cadre has no card for, as when it
@@ -575,11 +575,11 @@ func oneLine(text string) string {
 }
 
 // answeredYes reads one line. Only y and yes count, and never a line that stdin ended before finishing: with nothing
-// to read, as under Claude Code, the answer is no. Nobody pressed return then, so it ends the question's line itself.
-func (s *session) answeredYes() bool {
+// to read, as under Claude Code, the answer is no. Nobody pressed return then, so it ends the question's line on out.
+func (s *session) answeredYes(out io.Writer) bool {
 	line, err := readLine(s.env.stdin())
 	if err != nil {
-		fmt.Fprintln(s.progress())
+		fmt.Fprintln(out)
 		return false
 	}
 	answer := strings.ToLower(strings.TrimSpace(line))

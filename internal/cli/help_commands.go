@@ -19,7 +19,7 @@ var helpGroups = []groupHelp{
 	{"project", "Register, change and archive projects, and claim milestones"},
 	{"spec", "Read and write milestone specs"},
 	{"pr", "Link pull requests to milestones"},
-	{"repo", "Say where repos deploy"},
+	{"repo", "Say where repos deploy, and make the tokens apps report with"},
 	{"fly", "Connect Fly orgs, so cadre can read their apps' deploys"},
 	{"fly org", "Connect Fly orgs, so cadre can read their apps' deploys"},
 	{"vercel", "Connect Vercel teams, so cadre can read their apps' deploys"},
@@ -322,6 +322,32 @@ not tracked.`,
 					"cadre repo set club-app --play-package club.colette.club --name club",
 					"cadre repo set shop-cli --platform releases",
 					"cadre repo set shop-site --platform render",
+				},
+			},
+			{
+				name:    "repo token",
+				summary: "Make the token an app reports its deploys with",
+				forms:   []string{"<repo> [--name <app>]"},
+				about: `For an app set with cadre repo set <repo> --platform webhook, whose own deploy
+tells cadre which commit it now runs. It prints the token once, with the call to
+add to the deploy. Run it in your own terminal, and save the token as a secret
+where the deploy runs. The token reports that one app's deploys, and does
+nothing else.
+
+Run again, it says when the app last reported and asks before replacing the
+token: the old one stops working at once. Only a yes typed at a terminal
+replaces it. The token stops working when whoever made it leaves the
+organization.
+
+Run a repo's deploys one at a time: the last report wins. An older commit reads
+as a rollback.`,
+				flags: []helpRow{
+					{"--name <app>", "The app's name; the repo's if left out"},
+					jsonFlag,
+				},
+				examples: []string{
+					"cadre repo token shop",
+					"cadre repo token shop --name api",
 				},
 			},
 			{

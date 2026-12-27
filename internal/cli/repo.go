@@ -14,7 +14,7 @@ import (
 // runRepo dispatches `repo set <repo> (--fly-app <app> [--name <app>] [--fly-config <file>]
 // [--status-url <url>|--no-status-url]|--vercel-project <id> [--name <app>] --vercel-dir <folder>
 // [--status-url <url>|--no-status-url]|--platform <name>|[--app-store-app <id>] [--play-package <name>] [--name <app>])`,
-// `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`, `repo rename <repo> <app> <new-name>` and
+// `repo token <repo> [--name <app>]`, `repo unset <repo> (--name <app>|--platform <name> [--name <app>])`, `repo rename <repo> <app> <new-name>` and
 // `repo show <repo>`.
 func runRepo(env Env, asJSON bool, org string, args []string) int {
 	if len(args) == 0 {
@@ -24,6 +24,8 @@ func runRepo(env Env, asJSON bool, org string, args []string) int {
 	switch args[0] {
 	case "set":
 		return runRepoSet(env, asJSON, org, rest)
+	case "token":
+		return runRepoToken(env, asJSON, org, rest)
 	case "unset":
 		platform, rest, ok := takeFlag(rest, "--platform")
 		if !ok {
