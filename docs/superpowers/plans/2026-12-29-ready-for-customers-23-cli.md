@@ -162,7 +162,8 @@ func linkFirstKnown(ctx context.Context, client *api.Client, names []string, pat
 - The review companion's report on the pull request, 2026-12-29: 2 major, 5 minor. The person asked for all of them to be fixed, so these replace the tasks and rulings above where they differ:
   - `RepositoryNames`, in `internal/git`, replaces `ParseRepository`, `Repository` and `repositoryNames`: only that package knows origin's host. On `github.com` and `gitlab.com`, only the whole path is a name.
   - The organization is asked for every name before one is picked, and different organizations stop the command, whatever name each follows.
-  - `cadre link` names every name it asked. A query is dropped, brackets around a host are read, and `cadre upgrade` prints the `curl` command.
+  - `cadre link` names every name it asked. A part holding an `@`, a `?` or a `#` is dropped with all before it, brackets around a host are read, and `cadre upgrade` prints the `curl` command.
+  - A fresh reviewer and a security reader read these fixes: 5 minor, 2 confirmed. Fixed: a `#` in a server's folder lost the repo, a token after a `?` got through with no scheme, and no test held which `@` ends the user name. An ssh alias stays another server, as the spec's Limits now say.
   - Left for the server: comparing origin's server with the repo's, which needs each repo's address from Cadre.
 
 ## Task 6: the pull request

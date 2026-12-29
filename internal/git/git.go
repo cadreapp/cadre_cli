@@ -181,11 +181,7 @@ var rootHosts = []string{"github.com", "ssh.github.com", "gitlab.com", "altssh.g
 // shorter ending is a name too, down to two parts. A local remote has no host, and gives its last two parts.
 func RepositoryNames(remote string) []string {
 	host, path := splitRemote(strings.TrimSpace(remote))
-	path = withoutUserInfo(path)
-	if host != "" {
-		path = withoutQuery(path)
-	}
-	path = strings.TrimSuffix(strings.TrimRight(path, "/"), ".git")
+	path = strings.TrimSuffix(strings.TrimRight(withoutSecrets(path), "/"), ".git")
 	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' })
 	if len(parts) < 2 {
 		return nil
@@ -203,24 +199,16 @@ func RepositoryNames(remote string) []string {
 	return names
 }
 
-// withoutUserInfo is path from after the last part that holds an @, which no code host allows in a repo's path. An
-// address typed without its scheme, or with a / in its password, leaves a password or a token there, which must not be
-// sent or shown.
-func withoutUserInfo(path string) string {
-	i := strings.LastIndex(path, "@")
+// withoutSecrets is path from after the last part that holds an @, a ? or a #, which no code host allows in a repo's
+// path. A mistyped address leaves a password there before an @, or a token after a ? or a #, and names are sent to
+// Cadre and shown.
+func withoutSecrets(path string) string {
+	i := strings.LastIndexAny(path, "@?#")
 	if i < 0 {
 		return path
 	}
 	_, rest, _ := strings.Cut(path[i:], "/")
 	return rest
-}
-
-// withoutQuery is path without a query or a fragment, which can hold a token.
-func withoutQuery(path string) string {
-	if i := strings.IndexAny(path, "?#"); i >= 0 {
-		return path[:i]
-	}
-	return path
 }
 
 // splitRemote is the host of a URL or an scp form, in lower case and without user or port, and what follows it. As in
