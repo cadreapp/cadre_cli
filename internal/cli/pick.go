@@ -185,7 +185,7 @@ func bothFollow(following []config.Login, repo string) error {
 	if last > 1 {
 		verb = "all"
 	}
-	return &pickError{line: fmt.Sprintf("%s and %s %s follow %s. Add --org <slug> to say which organization.", strings.Join(slugs[:last], ", "), slugs[last], verb, repo)}
+	return &pickError{line: fmt.Sprintf("%s and %s %s follow %s. Add --org <slug> to say which organization.", strings.Join(slugs[:last], ", "), slugs[last], verb, printable(repo))}
 }
 
 // namedOrganization is the organization --org names, else CADRE_ORG, else none. A name out of shape is a usage error

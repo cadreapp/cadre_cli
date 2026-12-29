@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 func (r *deployRig) originAt(address string) {
 	r.t.Helper()
 	r.installFly("ssh", "#!/bin/sh\nexec git upload-pack '"+r.origin+"'\n")
+	r.t.Setenv("GIT_SSH_COMMAND", "'"+filepath.Join(r.flyDir, "ssh")+"'")
 	r.git(r.clone, "remote", "set-url", "origin", address)
 }
 
@@ -192,7 +194,8 @@ func (o *organizations) answer(w http.ResponseWriter, r *http.Request) {
 	case slices.Contains(o.failing, question):
 		writeJSON(w, 500, `{}`)
 	case slices.Contains(o.following, question):
-		writeJSON(w, 200, `{"repositories":[{"full_name":"`+repo+`"}]}`)
+		name, _ := json.Marshal(repo)
+		writeJSON(w, 200, `{"repositories":[{"full_name":`+string(name)+`}]}`)
 	default:
 		writeJSON(w, 200, `{"repositories":[]}`)
 	}
@@ -244,16 +247,55 @@ func TestTheFirstNameAnOrganizationFollowsPicksIt(t *testing.T) {
 	}
 }
 
-func TestTwoOrganizationsFollowingASubgroupsRepo(t *testing.T) {
-	o := &organizations{following: []follow{{coletteHost, "acme/web/shop-api"}, {northwindHost, "acme/web/shop-api"}}}
+func TestTwoOrganizationsFollowingTheSameNameStop(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, repo string
+		asked              []string
+	}{
+		{"a subgroup", "git@gitlab.com:acme/web/shop-api.git", "acme/web/shop-api", []string{"acme/web/shop-api"}},
+		{"a server under a path", "https://code.acme.com/git/acme/shop-api", "acme/shop-api", []string{"git/acme/shop-api", "acme/shop-api"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := &organizations{following: []follow{{coletteHost, tc.repo}, {northwindHost, tc.repo}}}
 
-	code, stdout, stderr := o.whoami(t, "git@gitlab.com:acme/web/shop-api.git")
+			code, stdout, stderr := o.whoami(t, tc.origin)
 
-	want := "colette and northwind both follow acme/web/shop-api. Add --org <slug> to say which organization.\n"
-	if code != 1 || stderr != want || stdout != "" {
-		t.Errorf("code = %d, stderr %q, stdout %q, want stderr %q", code, stderr, stdout, want)
+			want := "colette and northwind both follow " + tc.repo + ". Add --org <slug> to say which organization.\n"
+			if code != 1 || stderr != want || stdout != "" {
+				t.Errorf("code = %d, stderr %q, stdout %q, want stderr %q", code, stderr, stdout, want)
+			}
+			o.assertAsked(t, tc.asked...)
+		})
 	}
-	o.assertAsked(t, "acme/web/shop-api")
+}
+
+// Whoever wrote the checkout's .git/config chose its origin, so the repo it names can't drive the terminal.
+func TestTheRepoAnOriginNamesIsPrintable(t *testing.T) {
+	const repo = "acme/w\x1b[2Je\nb\u202e/shop-api"
+	const origin, shown = "git@gitlab.com:" + repo + ".git", "acme/w[2Jeb/shop-api"
+
+	t.Run("a repo cadre doesn't know", func(t *testing.T) {
+		srv, _ := linkAnswers(t, inCloneOf(t, origin), nil)
+		h := newHarness(t, srv, colette(), nil)
+		code := cli.Run([]string{"link"}, h.deps)
+		if want := "cadre doesn't know " + shown + ". A project names a repo before cadre knows it.\n"; code != 1 || h.errb.String() != want {
+			t.Errorf("code = %d, stderr %q, want %q", code, h.errb, want)
+		}
+	})
+	t.Run("the organization picked", func(t *testing.T) {
+		o := &organizations{following: []follow{{coletteHost, repo}}}
+		code, _, stderr := o.whoami(t, origin)
+		if want := "Using colette: it follows " + shown + ".\n"; code != 0 || stderr != want {
+			t.Errorf("code = %d, stderr %q, want %q", code, stderr, want)
+		}
+	})
+	t.Run("two organizations", func(t *testing.T) {
+		o := &organizations{following: []follow{{coletteHost, repo}, {northwindHost, repo}}}
+		code, _, stderr := o.whoami(t, origin)
+		if want := "colette and northwind both follow " + shown + ". Add --org <slug> to say which organization.\n"; code != 1 || stderr != want {
+			t.Errorf("code = %d, stderr %q, want %q", code, stderr, want)
+		}
+	})
 }
 
 func TestNoOrganizationFollowsAnyName(t *testing.T) {

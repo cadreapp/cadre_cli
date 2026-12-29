@@ -176,18 +176,25 @@ func ParseRepository(remote string) (string, bool) {
 	remote = strings.TrimRight(strings.TrimSpace(remote), "/")
 	remote = strings.TrimSuffix(remote, ".git")
 	path, hosted := remotePath(remote)
-	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' })
+	parts := withoutUserInfo(strings.FieldsFunc(path, func(r rune) bool { return r == '/' }))
 	if len(parts) < 2 {
 		return "", false
 	}
-	lastTwo := parts[len(parts)-2:]
-	if strings.ContainsRune(lastTwo[0], '@') {
-		return "", false
-	}
 	if !hosted {
-		parts = lastTwo
+		parts = parts[len(parts)-2:]
 	}
 	return strings.Join(parts, "/"), true
+}
+
+// withoutUserInfo is parts from after the last one that holds an @, the repo's name aside. An address typed without its
+// scheme, or with a / in its password, leaves a password or a token there, which must not be sent or shown.
+func withoutUserInfo(parts []string) []string {
+	for i := len(parts) - 2; i >= 0; i-- {
+		if strings.ContainsRune(parts[i], '@') {
+			return parts[i+1:]
+		}
+	}
+	return parts
 }
 
 // remotePath is what follows the host of a URL or an scp form, and whether there is a host. As in git, a colon before

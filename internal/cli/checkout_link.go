@@ -30,7 +30,7 @@ func runCheckoutLink(ctx context.Context, s *session, _ []string) int {
 	linked, err := linkFirstKnown(ctx, s.client, repositoryNames(repository), path)
 	switch {
 	case errors.Is(err, api.ErrRepositoryNotFound):
-		fmt.Fprintf(s.env.Stderr, "cadre doesn't know %s. A project names a repo before cadre knows it.\n", repository)
+		fmt.Fprintf(s.env.Stderr, "cadre doesn't know %s. A project names a repo before cadre knows it.\n", printable(repository))
 		return 1
 	case err != nil:
 		return s.failAPI(err)
