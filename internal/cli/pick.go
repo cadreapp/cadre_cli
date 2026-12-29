@@ -90,26 +90,29 @@ func resolve(ctx context.Context, env Env, cfg *config.Config, cfgPath, org stri
 }
 
 // followingTheRepo is step 4: with several logins, the one whose organization follows the repo named by the
-// checkout's origin. Outside a checkout, with an origin it can't read, or with no organization following, it falls
-// to step 5. Several following, or a server that can't answer, stop the command.
+// checkout's origin. It asks for each name the repo can have, and the first one an organization follows decides. Outside
+// a checkout, with an origin it can't read, or with no organization following, it falls to step 5. Several following,
+// or a server that can't answer, stop the command.
 func followingTheRepo(ctx context.Context, env Env, cfg *config.Config) (picked, error) {
-	repo, ok := checkoutRepository(ctx)
+	path, ok := checkoutRepository(ctx)
 	if !ok {
 		return picked{}, noPick(*cfg)
 	}
-	following, err := followers(ctx, env, cfg.Logins, repo)
-	switch {
-	case err != nil:
-		return picked{}, err
-	case len(following) == 1:
-		return picked{login: following[0], from: fromRepo, repo: repo}, nil
-	case len(following) > 1:
-		return picked{}, bothFollow(following, repo)
+	for _, repo := range repositoryNames(path) {
+		following, err := followers(ctx, env, cfg.Logins, repo)
+		switch {
+		case err != nil:
+			return picked{}, err
+		case len(following) == 1:
+			return picked{login: following[0], from: fromRepo, repo: repo}, nil
+		case len(following) > 1:
+			return picked{}, bothFollow(following, repo)
+		}
 	}
 	return picked{}, noPick(*cfg)
 }
 
-// checkoutRepository is the "owner/name" of the working directory's checkout's origin. Anything that keeps git from
+// checkoutRepository is the repo's path in the origin of the working directory's checkout. Anything that keeps git from
 // saying so, from a folder with no checkout to a missing git, gives false.
 func checkoutRepository(ctx context.Context) (string, bool) {
 	checkout, err := git.Open(ctx)

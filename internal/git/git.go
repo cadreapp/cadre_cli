@@ -29,7 +29,7 @@ func Open(ctx context.Context) (Checkout, error) {
 	return Checkout{Dir: dir}, nil
 }
 
-// Repository is origin's "owner/name".
+// Repository is the repo's path in origin's address, as ParseRepository reads it.
 func (c Checkout) Repository(ctx context.Context) (string, error) {
 	remote, err := run(ctx, c.Dir, "remote", "get-url", "origin")
 	if err != nil {
@@ -170,32 +170,37 @@ func (c Checkout) OriginMain(ctx context.Context) (string, error) {
 	return run(ctx, c.Dir, "rev-parse", "--verify", "refs/remotes/origin/main")
 }
 
-// ParseRepository takes a remote's last two path segments, without .git. A host is never one of them.
+// ParseRepository is the path after a remote's host, without .git: "owner/name", or more parts for a GitLab subgroup or
+// a server under a path. A local remote has no host, and gives its last two parts. A host is never one of the parts.
 func ParseRepository(remote string) (string, bool) {
 	remote = strings.TrimRight(strings.TrimSpace(remote), "/")
 	remote = strings.TrimSuffix(remote, ".git")
-	parts := strings.FieldsFunc(remotePath(remote), func(r rune) bool { return r == '/' })
+	path, hosted := remotePath(remote)
+	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' })
 	if len(parts) < 2 {
 		return "", false
 	}
-	owner, name := parts[len(parts)-2], parts[len(parts)-1]
-	if strings.ContainsRune(owner, '@') {
+	lastTwo := parts[len(parts)-2:]
+	if strings.ContainsRune(lastTwo[0], '@') {
 		return "", false
 	}
-	return owner + "/" + name, true
+	if !hosted {
+		parts = lastTwo
+	}
+	return strings.Join(parts, "/"), true
 }
 
-// remotePath is what follows the host of a URL or an scp form. As in git, a colon before any slash makes the scp form,
-// and anything else is a local path, which has no host.
-func remotePath(remote string) string {
-	if _, url, ok := strings.Cut(remote, "://"); ok {
+// remotePath is what follows the host of a URL or an scp form, and whether there is a host. As in git, a colon before
+// any slash makes the scp form, and anything else is a local path, which has no host. A file URL is a local path too.
+func remotePath(remote string) (string, bool) {
+	if scheme, url, ok := strings.Cut(remote, "://"); ok {
 		_, path, _ := strings.Cut(url, "/")
-		return path
+		return path, scheme != "file"
 	}
 	if host, path, ok := strings.Cut(remote, ":"); ok && !strings.Contains(host, "/") {
-		return path
+		return path, true
 	}
-	return remote
+	return remote, false
 }
 
 // notACheckout maps git's own refusals to ErrNotACheckout, and leaves other failures, such as a missing git, as they are.
