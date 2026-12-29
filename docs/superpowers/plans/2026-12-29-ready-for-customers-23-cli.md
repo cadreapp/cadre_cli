@@ -159,6 +159,12 @@ func linkFirstKnown(ctx context.Context, client *api.Client, names []string, pat
 - The third round read `e3f1681..ba26860`: clean.
 - Stands, as the spec has it: an unknown repo on a server under a path is named with the server's folders; each extra part costs a round; the first round where an organization follows a name decides, even when another organization follows a shorter one.
 
+- The review companion's report on the pull request, 2026-12-29: 2 major, 5 minor. The person asked for all of them to be fixed, so these replace the tasks and rulings above where they differ:
+  - `RepositoryNames`, in `internal/git`, replaces `ParseRepository`, `Repository` and `repositoryNames`: only that package knows origin's host. On `github.com` and `gitlab.com`, only the whole path is a name.
+  - The organization is asked for every name before one is picked, and different organizations stop the command, whatever name each follows.
+  - `cadre link` names every name it asked. A query is dropped, brackets around a host are read, and `cadre upgrade` prints the `curl` command.
+  - Left for the server: comparing origin's server with the repo's, which needs each repo's address from Cadre.
+
 ## Task 6: the pull request
 
 - [ ] Fetch, rebase on `origin/main` if it moved, checks again.

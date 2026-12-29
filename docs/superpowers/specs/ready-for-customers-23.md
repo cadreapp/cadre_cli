@@ -27,21 +27,25 @@ GitHub and Forgejo paths have two parts, so nothing changes there.
 
 - `Repository` keeps every part of the path after the host.
 - A path can also start with parts that aren't the repo's, as on a server under a path: `https://code.acme.com/git/acme/shop-api`. Today's last two parts work there, and must still.
-- **`cadre deploy`** has the repo's full name from Cadre. The checkout is that repo's when the path is that name, or ends with it right after a `/`, whatever the case.
-- **`cadre link` and the choice of an organization** ask Cadre for the whole path, then without its first part, and so on down to two parts. The first one Cadre knows wins. A two-part path asks once, as today. A failure other than "not known" stops there.
-- For the organization, each round asks every login at once, as today, and the first round where one follows the repo decides.
+- `github.com` and `gitlab.com` serve every repo at the root, so there only the whole path is the repo's name. The shorter names below are for every other server.
+- A password or a token left in the path, before an `@` or after a `?` or `#`, is dropped: it is never sent or shown.
+- **`cadre deploy`** has the repo's full name from Cadre. The checkout is that repo's when the path is that name, or, on another server than `github.com` and `gitlab.com`, ends with it right after a `/`, whatever the case.
+- **`cadre link`** asks Cadre for the whole path, then without its first part, and so on down to two parts. The first one Cadre knows wins. A two-part path asks once, as today. A failure other than "not known" stops there. When Cadre knows none, the refusal names each one asked.
+- **The choice of an organization** asks for the same names, every login at once for each, as today, and for all of them before it decides. One organization following is picked. Several stop the command, by the same name or not: an organization can name a repo on its own server as it likes, so a longer name must not win.
 - An origin with no host, such as `/tmp/x/acme/shop-api.git` or `file:///tmp/x/acme/shop-api.git`, keeps its last two parts: it has no subgroups, and each of its folders would cost a request.
 
 ## Tests that matter
 
 - `TestParseRepository`: a subgroup and a deeper one, over ssh, `https` and the short form, with a port and with a user. The two-part and local cases already there stay green.
 - `cadre deploy`: a subgroup's checkout deploys; a checkout of `acme/app/shop-api` is refused for `acme/web/shop-api`; `my-acme/shop-api` is refused for `acme/shop-api`; a server under a path still deploys.
-- `cadre link`: the requests sent, in order, for a subgroup, a server under a path and a two-part path; a repo Cadre doesn't know names the whole path; a refused key stops at the first request.
-- The organization: one login follows the subgroup's repo; two do; a server that fails in the second round stops the command.
+- `cadre deploy` on `github.com` and `gitlab.com`: `evil/acme/shop-api` is refused for `acme/shop-api`.
+- `cadre link`: the requests sent, in order, for a subgroup, a server under a path and a two-part path; a repo Cadre doesn't know names each name asked; a refused key stops at the first request.
+- The organization: one login follows the subgroup's repo; two do; two follow different names of one checkout; a server that fails in the second round stops the command.
 
 ## Limits
 
-Extra parts before a repo's path can't be told from a server under a path, so a checkout of `acme/web/shop-api` is taken for `web/shop-api` when that is the one Cadre knows or the one `cadre deploy` names, as today. That takes two code hosts in one organization, since a GitLab connection reads one group.
+- On a server other than `github.com` and `gitlab.com`, extra parts before a repo's path can't be told from a server under a path, so a checkout of `acme/web/shop-api` is taken for `web/shop-api` when that is the one Cadre knows or the one `cadre deploy` names, as today.
+- The command doesn't compare the server itself: a clone of `acme/shop-api` from another server is taken for `acme/shop-api`, as today. It needs each repo's address from Cadre.
 
 ## Deployable alone, and rollback
 
@@ -53,4 +57,4 @@ None must change. The Cadre skill quotes `This folder isn't a checkout of <owner
 
 ## Code files
 
-`internal/git/git.go` (`Repository` at line 33, `ParseRepository` at line 174), `internal/cli/deploy.go` (`checkCheckout` at line 301), `internal/cli/checkout_link.go` (`runCheckoutLink`, `mainCheckout`), `internal/cli/pick.go` (`followingTheRepo`, `followers`), and their tests. `README.md` (line 11): its install command becomes the public `curl` download, which needs no GitHub account, as in `ready-for-customers/22`.
+`internal/git/git.go` (`RepositoryNames`), `internal/cli/deploy.go` (`checkCheckout` at line 301), `internal/cli/checkout_link.go` (`runCheckoutLink`, `mainCheckout`), `internal/cli/pick.go` (`followingTheRepo`, `severalFollow`), `internal/cli/upgrade.go` (`installCommand`), and their tests. `README.md` (line 11): its install command becomes the public `curl` download, which needs no GitHub account, as in `ready-for-customers/22`, and so does the one `cadre upgrade` prints.

@@ -303,12 +303,12 @@ func checkCheckout(ctx context.Context, d *deployment) error {
 	if err != nil {
 		return d.notACheckout(err)
 	}
-	origin, err := checkout.Repository(ctx)
+	names, err := checkout.RepositoryNames(ctx)
 	if err != nil {
 		return d.notACheckout(err)
 	}
 	isTheRepo := func(name string) bool { return strings.EqualFold(name, d.repository.GitHubFullName) }
-	if !slices.ContainsFunc(repositoryNames(origin), isTheRepo) {
+	if !slices.ContainsFunc(names, isTheRepo) {
 		return d.notACheckout(git.ErrNotACheckout)
 	}
 	d.checkout = checkout

@@ -90,37 +90,46 @@ func resolve(ctx context.Context, env Env, cfg *config.Config, cfgPath, org stri
 }
 
 // followingTheRepo is step 4: with several logins, the one whose organization follows the repo named by the
-// checkout's origin. It asks for each name the repo can have, and the first one an organization follows decides. Outside
-// a checkout, with an origin it can't read, or with no organization following, it falls to step 5. Several following,
-// or a server that can't answer, stop the command.
+// checkout's origin. It asks for every name the repo can have before it decides: an organization can name a repo on its
+// own server as it likes, so a longer name says nothing of whose checkout it is. Outside a checkout, with an origin it
+// can't read, or with no organization following, it falls to step 5. Several following, or a server that can't answer,
+// stop the command.
 func followingTheRepo(ctx context.Context, env Env, cfg *config.Config) (picked, error) {
-	path, ok := checkoutRepository(ctx)
+	names, ok := checkoutNames(ctx)
 	if !ok {
 		return picked{}, noPick(*cfg)
 	}
-	for _, repo := range repositoryNames(path) {
-		following, err := followers(ctx, env, cfg.Logins, repo)
-		switch {
-		case err != nil:
+	var following []picked
+	for _, name := range names {
+		logins, err := followers(ctx, env, cfg.Logins, name)
+		if err != nil {
 			return picked{}, err
-		case len(following) == 1:
-			return picked{login: following[0], from: fromRepo, repo: repo}, nil
-		case len(following) > 1:
-			return picked{}, bothFollow(following, repo)
+		}
+		for _, login := range logins {
+			isKnown := func(p picked) bool { return p.login.Organization == login.Organization }
+			if !slices.ContainsFunc(following, isKnown) {
+				following = append(following, picked{login: login, from: fromRepo, repo: name})
+			}
 		}
 	}
-	return picked{}, noPick(*cfg)
+	switch len(following) {
+	case 0:
+		return picked{}, noPick(*cfg)
+	case 1:
+		return following[0], nil
+	}
+	return picked{}, severalFollow(following)
 }
 
-// checkoutRepository is the repo's path in the origin of the working directory's checkout. Anything that keeps git from
-// saying so, from a folder with no checkout to a missing git, gives false.
-func checkoutRepository(ctx context.Context) (string, bool) {
+// checkoutNames is the names the origin of the working directory's checkout can give the repo. Anything that keeps git
+// from saying so, from a folder with no checkout to a missing git, gives false.
+func checkoutNames(ctx context.Context) ([]string, bool) {
 	checkout, err := git.Open(ctx)
 	if err != nil {
-		return "", false
+		return nil, false
 	}
-	repo, err := checkout.Repository(ctx)
-	return repo, err == nil
+	names, err := checkout.RepositoryNames(ctx)
+	return names, err == nil
 }
 
 // followers asks every login's server at once whether its organization follows repo, and returns the logins that do,
@@ -174,18 +183,27 @@ func keyRefused(slug string) string {
 	return fmt.Sprintf("Your key for %[1]s is no longer valid. Run cadre login --org %[1]s, or cadre logout --org %[1]s to drop it.", slug)
 }
 
-// bothFollow is step 4's refusal to pick: two or more organizations follow repo.
-func bothFollow(following []config.Login, repo string) error {
+// severalFollow is step 4's refusal to pick: two or more organizations follow the repo, by one name or by several.
+func severalFollow(following []picked) error {
+	slices.SortFunc(following, func(a, b picked) int { return strings.Compare(a.login.Organization, b.login.Organization) })
+	last := len(following) - 1
 	slugs := make([]string, len(following))
-	for i, login := range following {
-		slugs[i] = login.Organization
+	each := make([]string, len(following))
+	oneName := true
+	for i, p := range following {
+		slugs[i] = p.login.Organization
+		each[i] = p.login.Organization + " follows " + printable(p.repo)
+		oneName = oneName && p.repo == following[0].repo
 	}
-	last := len(slugs) - 1
-	verb := "both"
-	if last > 1 {
-		verb = "all"
+	who := strings.Join(each[:last], ", ") + " and " + each[last]
+	if oneName {
+		verb := "both"
+		if last > 1 {
+			verb = "all"
+		}
+		who = fmt.Sprintf("%s and %s %s follow %s", strings.Join(slugs[:last], ", "), slugs[last], verb, printable(following[0].repo))
 	}
-	return &pickError{line: fmt.Sprintf("%s and %s %s follow %s. Add --org <slug> to say which organization.", strings.Join(slugs[:last], ", "), slugs[last], verb, printable(repo))}
+	return &pickError{line: who + ". Add --org <slug> to say which organization."}
 }
 
 // namedOrganization is the organization --org names, else CADRE_ORG, else none. A name out of shape is a usage error

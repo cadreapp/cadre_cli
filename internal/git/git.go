@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -29,17 +30,18 @@ func Open(ctx context.Context) (Checkout, error) {
 	return Checkout{Dir: dir}, nil
 }
 
-// Repository is the repo's path in origin's address, as ParseRepository reads it.
-func (c Checkout) Repository(ctx context.Context) (string, error) {
+// RepositoryNames is the full names origin's address can give the repo, the longest first. It is never empty without an
+// error.
+func (c Checkout) RepositoryNames(ctx context.Context) ([]string, error) {
 	remote, err := run(ctx, c.Dir, "remote", "get-url", "origin")
 	if err != nil {
-		return "", notACheckout(err)
+		return nil, notACheckout(err)
 	}
-	repository, ok := ParseRepository(remote)
-	if !ok {
-		return "", ErrNotACheckout
+	names := RepositoryNames(remote)
+	if len(names) == 0 {
+		return nil, ErrNotACheckout
 	}
-	return repository, nil
+	return names, nil
 }
 
 // errNoWorktree means git worktree list printed no complete worktree.
@@ -170,45 +172,85 @@ func (c Checkout) OriginMain(ctx context.Context) (string, error) {
 	return run(ctx, c.Dir, "rev-parse", "--verify", "refs/remotes/origin/main")
 }
 
-// ParseRepository is the path after a remote's host, without .git: "owner/name", or more parts for a GitLab subgroup or
-// a server under a path. A local remote has no host, and gives its last two parts. A host is never one of the parts.
-func ParseRepository(remote string) (string, bool) {
-	remote = strings.TrimRight(strings.TrimSpace(remote), "/")
-	remote = strings.TrimSuffix(remote, ".git")
-	path, hosted := remotePath(remote)
-	parts := withoutUserInfo(strings.FieldsFunc(path, func(r rune) bool { return r == '/' }))
-	if len(parts) < 2 {
-		return "", false
+// rootHosts serve every repo at the root, so the whole path is the repo's name. The ssh ones answer on port 443.
+var rootHosts = []string{"github.com", "ssh.github.com", "gitlab.com", "altssh.gitlab.com"}
+
+// RepositoryNames is the full names a remote's repo can have on its code host, the longest first, or none when the
+// remote names no repo. The first is the whole path after the host, without .git: "owner/name", or more parts for a
+// GitLab subgroup. Any other server can sit under a path, as in https://code.acme.com/git/acme/shop-api, so there each
+// shorter ending is a name too, down to two parts. A local remote has no host, and gives its last two parts.
+func RepositoryNames(remote string) []string {
+	host, path := splitRemote(strings.TrimSpace(remote))
+	path = withoutUserInfo(path)
+	if host != "" {
+		path = withoutQuery(path)
 	}
-	if !hosted {
+	path = strings.TrimSuffix(strings.TrimRight(path, "/"), ".git")
+	parts := strings.FieldsFunc(path, func(r rune) bool { return r == '/' })
+	if len(parts) < 2 {
+		return nil
+	}
+	if host == "" {
 		parts = parts[len(parts)-2:]
 	}
-	return strings.Join(parts, "/"), true
+	if slices.Contains(rootHosts, host) {
+		return []string{strings.Join(parts, "/")}
+	}
+	var names []string
+	for i := range len(parts) - 1 {
+		names = append(names, strings.Join(parts[i:], "/"))
+	}
+	return names
 }
 
-// withoutUserInfo is parts from after the last one that holds an @, which no code host allows in a repo's path. An
+// withoutUserInfo is path from after the last part that holds an @, which no code host allows in a repo's path. An
 // address typed without its scheme, or with a / in its password, leaves a password or a token there, which must not be
 // sent or shown.
-func withoutUserInfo(parts []string) []string {
-	for i := len(parts) - 1; i >= 0; i-- {
-		if strings.ContainsRune(parts[i], '@') {
-			return parts[i+1:]
-		}
+func withoutUserInfo(path string) string {
+	i := strings.LastIndex(path, "@")
+	if i < 0 {
+		return path
 	}
-	return parts
+	_, rest, _ := strings.Cut(path[i:], "/")
+	return rest
 }
 
-// remotePath is what follows the host of a URL or an scp form, and whether there is a host. As in git, a colon before
-// any slash makes the scp form, and anything else is a local path, which has no host. A file URL is a local path too.
-func remotePath(remote string) (string, bool) {
+// withoutQuery is path without a query or a fragment, which can hold a token.
+func withoutQuery(path string) string {
+	if i := strings.IndexAny(path, "?#"); i >= 0 {
+		return path[:i]
+	}
+	return path
+}
+
+// splitRemote is the host of a URL or an scp form, in lower case and without user or port, and what follows it. As in
+// git, a colon before any slash makes the scp form, where brackets can hold the host and its port, and anything else is
+// a local path. A local path and a file URL have no host.
+func splitRemote(remote string) (host, path string) {
 	if scheme, url, ok := strings.Cut(remote, "://"); ok {
-		_, path, _ := strings.Cut(url, "/")
-		return path, scheme != "file"
+		authority, path, _ := strings.Cut(url, "/")
+		if scheme == "file" {
+			return "", path
+		}
+		return hostOf(authority), path
 	}
-	if host, path, ok := strings.Cut(remote, ":"); ok && !strings.Contains(host, "/") {
-		return path, true
+	separator := ":"
+	if strings.Contains(remote, "]:") {
+		separator = "]:"
 	}
-	return remote, false
+	if authority, path, ok := strings.Cut(remote, separator); ok && !strings.Contains(authority, "/") {
+		return hostOf(authority), path
+	}
+	return "", remote
+}
+
+// hostOf is authority's host, in lower case. An IPv6 address keeps its colons, as it matches no name.
+func hostOf(authority string) string {
+	host := strings.TrimPrefix(authority[strings.LastIndex(authority, "@")+1:], "[")
+	if name, _, ok := strings.Cut(host, ":"); ok && strings.Count(host, ":") == 1 {
+		host = name
+	}
+	return strings.ToLower(host)
 }
 
 // notACheckout maps git's own refusals to ErrNotACheckout, and leaves other failures, such as a missing git, as they are.

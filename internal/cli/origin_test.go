@@ -25,6 +25,7 @@ func (r *deployRig) originAt(address string) {
 func TestDeployFromACheckoutInASubgroup(t *testing.T) {
 	for _, tc := range []struct{ name, origin, fullName string }{
 		{"a subgroup", "git@gitlab.com:acme/web/shop-api.git", "acme/web/shop-api"},
+		{"a subgroup on another server", "git@git.acme.com:acme/web/shop-api.git", "acme/web/shop-api"},
 		{"a subgroup in another case", "git@gitlab.com:Acme/Web/Shop-API.git", "acme/web/shop-api"},
 		{"a server under a path", "ssh://git@code.acme.com/git/acme/shop-api.git", "acme/shop-api"},
 	} {
@@ -46,7 +47,9 @@ func TestDeployRefusesACheckoutOfAnotherRepo(t *testing.T) {
 		{"another subgroup", "git@gitlab.com:acme/app/shop-api.git", "acme/web/shop-api"},
 		{"fewer parts than the repo", "git@gitlab.com:web/shop-api.git", "acme/web/shop-api"},
 		{"an owner that ends the same", "git@gitlab.com:my-acme/shop-api.git", "acme/shop-api"},
-		{"a subgroup that ends the same", "git@gitlab.com:x/my-acme/shop-api.git", "acme/shop-api"},
+		{"a subgroup that ends the same", "git@git.acme.com:x/my-acme/shop-api.git", "acme/shop-api"},
+		{"another group on gitlab.com", "git@gitlab.com:evil/acme/shop-api.git", "acme/shop-api"},
+		{"another group on github.com", "git@github.com:evil/acme/web/shop-api.git", "acme/web/shop-api"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newDeployRig(t)
@@ -95,15 +98,19 @@ func linkAnswers(t *testing.T, clone string, statuses map[string]int) (srv *http
 
 func TestLinkAsksForEachNameUntilOneIsKnown(t *testing.T) {
 	const subgroup, underAPath = "git@gitlab.com:acme/web/shop-api.git", "https://code.acme.com/git/acme/shop-api"
+	const deep = "git@git.acme.com:srv/git/acme/shop-api.git"
 	for _, tc := range []struct {
 		name, origin, known string
 		asked               []string
-		refused             string // the repo the refusal names, empty when the link works
+		refused             string // the names the refusal gives, empty when the link works
 	}{
 		{"a subgroup", subgroup, "acme/web/shop-api", []string{"acme/web/shop-api"}, ""},
 		{"a server under a path", underAPath, "acme/shop-api", []string{"git/acme/shop-api", "acme/shop-api"}, ""},
 		{"two parts", "https://github.com/acme/shop-api", "acme/shop-api", []string{"acme/shop-api"}, ""},
-		{"an unknown subgroup", subgroup, "", []string{"acme/web/shop-api", "web/shop-api"}, "acme/web/shop-api"},
+		{"an unknown subgroup", subgroup, "", []string{"acme/web/shop-api"}, "acme/web/shop-api"},
+		{"unknown on a server under a path", underAPath, "", []string{"git/acme/shop-api", "acme/shop-api"}, "git/acme/shop-api or acme/shop-api"},
+		{"unknown on a server under two folders", deep, "", []string{"srv/git/acme/shop-api", "git/acme/shop-api", "acme/shop-api"},
+			"srv/git/acme/shop-api, git/acme/shop-api or acme/shop-api"},
 		{"an unknown local origin", "/tmp/x/y/acme/shop-api.git", "", []string{"acme/shop-api"}, "acme/shop-api"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,7 +152,7 @@ func TestLinkStopsAtAnyOtherFailure(t *testing.T) {
 			}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			clone := inCloneOf(t, "git@gitlab.com:acme/web/shop-api.git")
+			clone := inCloneOf(t, "git@git.acme.com:acme/web/shop-api.git")
 			srv, asked := linkAnswers(t, clone, tc.statuses)
 			h := newHarness(t, srv, colette(), nil)
 
@@ -220,19 +227,21 @@ func (o *organizations) assertAsked(t *testing.T, repos ...string) {
 	}
 }
 
-func TestTheFirstNameAnOrganizationFollowsPicksIt(t *testing.T) {
+func TestTheOneOrganizationFollowingANameIsPicked(t *testing.T) {
+	const underAPath = "https://code.acme.com/git/acme/shop-api"
+	both := []string{"git/acme/shop-api", "acme/shop-api"}
 	for _, tc := range []struct {
 		name, origin string
 		following    []follow
 		repo         string
 		asked        []string
 	}{
-		{"a subgroup, whose shorter name another organization follows", "git@gitlab.com:acme/web/shop-api.git",
+		{"a subgroup on gitlab.com, whose shorter name another organization follows", "git@gitlab.com:acme/web/shop-api.git",
 			[]follow{{coletteHost, "acme/web/shop-api"}, {northwindHost, "web/shop-api"}},
 			"acme/web/shop-api", []string{"acme/web/shop-api"}},
-		{"a server under a path", "https://code.acme.com/git/acme/shop-api",
-			[]follow{{coletteHost, "acme/shop-api"}},
-			"acme/shop-api", []string{"git/acme/shop-api", "acme/shop-api"}},
+		{"a server under a path", underAPath, []follow{{coletteHost, "acme/shop-api"}}, "acme/shop-api", both},
+		{"a subgroup on another server", underAPath, []follow{{coletteHost, "git/acme/shop-api"}}, "git/acme/shop-api", both},
+		{"one organization, both names", underAPath, []follow{{coletteHost, "git/acme/shop-api"}, {coletteHost, "acme/shop-api"}}, "git/acme/shop-api", both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			o := &organizations{following: tc.following}
@@ -247,24 +256,30 @@ func TestTheFirstNameAnOrganizationFollowsPicksIt(t *testing.T) {
 	}
 }
 
-func TestTwoOrganizationsFollowingTheSameNameStop(t *testing.T) {
+// An organization can name a repo on its own server as it likes, so a longer name never beats another organization's.
+func TestSeveralOrganizationsFollowingACheckoutStop(t *testing.T) {
+	const underAPath = "https://code.acme.com/git/acme/shop-api"
+	const longer, shorter = "git/acme/shop-api", "acme/shop-api"
 	for _, tc := range []struct {
-		name, origin, repo string
-		asked              []string
+		name, origin string
+		following    []follow
+		want         string
 	}{
-		{"a subgroup", "git@gitlab.com:acme/web/shop-api.git", "acme/web/shop-api", []string{"acme/web/shop-api"}},
-		{"a server under a path", "https://code.acme.com/git/acme/shop-api", "acme/shop-api", []string{"git/acme/shop-api", "acme/shop-api"}},
+		{"the same subgroup", "git@gitlab.com:acme/web/shop-api.git", []follow{{coletteHost, "acme/web/shop-api"}, {northwindHost, "acme/web/shop-api"}},
+			"colette and northwind both follow acme/web/shop-api."},
+		{"the same shorter name", underAPath, []follow{{coletteHost, shorter}, {northwindHost, shorter}},
+			"colette and northwind both follow acme/shop-api."},
+		{"different names", underAPath, []follow{{coletteHost, shorter}, {northwindHost, longer}},
+			"colette follows acme/shop-api and northwind follows git/acme/shop-api."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			o := &organizations{following: []follow{{coletteHost, tc.repo}, {northwindHost, tc.repo}}}
+			o := &organizations{following: tc.following}
 
 			code, stdout, stderr := o.whoami(t, tc.origin)
 
-			want := "colette and northwind both follow " + tc.repo + ". Add --org <slug> to say which organization.\n"
-			if code != 1 || stderr != want || stdout != "" {
+			if want := tc.want + " Add --org <slug> to say which organization.\n"; code != 1 || stderr != want || stdout != "" {
 				t.Errorf("code = %d, stderr %q, stdout %q, want stderr %q", code, stderr, stdout, want)
 			}
-			o.assertAsked(t, tc.asked...)
 		})
 	}
 }
@@ -289,6 +304,14 @@ func TestTheRepoAnOriginNamesIsPrintable(t *testing.T) {
 			t.Errorf("code = %d, stderr %q, want %q", code, stderr, want)
 		}
 	})
+	t.Run("two organizations, different names", func(t *testing.T) {
+		o := &organizations{following: []follow{{coletteHost, repo}, {northwindHost, "x/" + repo}}}
+		code, _, stderr := o.whoami(t, "git@git.acme.com:x/"+repo+".git")
+		want := "colette follows " + shown + " and northwind follows x/" + shown + ". Add --org <slug> to say which organization.\n"
+		if code != 1 || stderr != want {
+			t.Errorf("code = %d, stderr %q, want %q", code, stderr, want)
+		}
+	})
 	t.Run("two organizations", func(t *testing.T) {
 		o := &organizations{following: []follow{{coletteHost, repo}, {northwindHost, repo}}}
 		code, _, stderr := o.whoami(t, origin)
@@ -301,7 +324,7 @@ func TestTheRepoAnOriginNamesIsPrintable(t *testing.T) {
 func TestNoOrganizationFollowsAnyName(t *testing.T) {
 	o := &organizations{}
 
-	code, stdout, stderr := o.whoami(t, "git@gitlab.com:acme/web/shop-api.git")
+	code, stdout, stderr := o.whoami(t, "git@git.acme.com:acme/web/shop-api.git")
 
 	want := "You have logins for colette, northwind. Add --org <slug> to say which organization.\n"
 	if code != 1 || stderr != want || stdout != "" {
@@ -316,7 +339,7 @@ func TestAServerFailingInTheSecondRoundStopsTheCommand(t *testing.T) {
 		failing:   []follow{{northwindHost, "web/shop-api"}},
 	}
 
-	code, stdout, stderr := o.whoami(t, "git@gitlab.com:acme/web/shop-api.git")
+	code, stdout, stderr := o.whoami(t, "git@git.acme.com:acme/web/shop-api.git")
 
 	want := "Could not complete the request to http://northwind.cadre.test: the server answered with an unexpected status 500\n"
 	if code != 1 || stderr != want || stdout != "" {
