@@ -186,10 +186,11 @@ func ParseRepository(remote string) (string, bool) {
 	return strings.Join(parts, "/"), true
 }
 
-// withoutUserInfo is parts from after the last one that holds an @, the repo's name aside. An address typed without its
-// scheme, or with a / in its password, leaves a password or a token there, which must not be sent or shown.
+// withoutUserInfo is parts from after the last one that holds an @, which no code host allows in a repo's path. An
+// address typed without its scheme, or with a / in its password, leaves a password or a token there, which must not be
+// sent or shown.
 func withoutUserInfo(parts []string) []string {
-	for i := len(parts) - 2; i >= 0; i-- {
+	for i := len(parts) - 1; i >= 0; i-- {
 		if strings.ContainsRune(parts[i], '@') {
 			return parts[i+1:]
 		}
