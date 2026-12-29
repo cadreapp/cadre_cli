@@ -156,6 +156,7 @@ func linkFirstKnown(ctx context.Context, client *api.Client, names []string, pat
 - `upgrade.go`'s `installCommand` keeps `gh release download`: the spec names only the README. The person was asked at the plan's review and chose the build without it.
 - The first round read `a35fadd..65ba47f`: a fresh Fable reviewer (nothing critical or important, 5 minor) and a security reader (2 low, 1 to validate), beside every test. Fixed: a password or token in an origin typed without its scheme, or holding a `/`, was sent and shown; the repo an origin names is printable in the three lines that show it; "both follow" is tested on a shorter name; the fake `ssh` holds whatever `GIT_SSH` says.
 - The second round read `65ba47f..e3f1681`: 2 minor, both fixed. An `@` in the last part is refused too, and a test holds that the last `@` counts.
+- The third round read `e3f1681..ba26860`: clean.
 - Stands, as the spec has it: an unknown repo on a server under a path is named with the server's folders; each extra part costs a round; the first round where an organization follows a name decides, even when another organization follows a shorter one.
 
 ## Task 6: the pull request
