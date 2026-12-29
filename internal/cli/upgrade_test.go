@@ -25,7 +25,7 @@ import (
 
 const (
 	latestPath = "/repos/cadreapp/cadre_cli/releases/latest"
-	installCmd = `gh release download -R cadreapp/cadre_cli --pattern "cadre_$(uname -s)_$(uname -m).tar.gz" -O - | tar -xz -C ~/.local/bin cadre`
+	installCmd = `curl -fsSL https://github.com/cadreapp/cadre_cli/releases/latest/download/cadre_$(uname -s)_$(uname -m).tar.gz | tar -xz -C ~/.local/bin cadre`
 	oldBinary  = "old cadre"
 	newBinary  = "new cadre"
 )

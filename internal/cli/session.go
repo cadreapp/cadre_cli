@@ -105,7 +105,7 @@ func announce(env Env, p picked) {
 	case fromEnv:
 		fmt.Fprintf(env.Stderr, "Using %s (CADRE_ORG).\n", p.login.Organization)
 	case fromRepo:
-		fmt.Fprintf(env.Stderr, "Using %s: it follows %s.\n", p.login.Organization, p.repo)
+		fmt.Fprintf(env.Stderr, "Using %s: it follows %s.\n", p.login.Organization, printable(p.repo))
 	}
 }
 

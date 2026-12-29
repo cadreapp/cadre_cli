@@ -18,7 +18,7 @@ import (
 // repo's Deploy button opens Claude Desktop there. It sends the main checkout, even from a linked worktree, and says
 // when that checkout's AGENTS.md has no Skills table.
 func runCheckoutLink(ctx context.Context, s *session, _ []string) int {
-	repository, path, err := mainCheckout(ctx)
+	names, path, err := mainCheckout(ctx)
 	if errors.Is(err, git.ErrNotACheckout) {
 		fmt.Fprintln(s.env.Stderr, "This folder isn't a checkout with an origin. Run cadre link in one.")
 		return 1
@@ -27,10 +27,10 @@ func runCheckoutLink(ctx context.Context, s *session, _ []string) int {
 		return fail(s.env, err)
 	}
 
-	linked, err := s.client.LinkCheckout(ctx, repository, path)
+	linked, err := linkFirstKnown(ctx, s.client, names, path)
 	switch {
 	case errors.Is(err, api.ErrRepositoryNotFound):
-		fmt.Fprintf(s.env.Stderr, "cadre doesn't know %s. A project names a repo before cadre knows it.\n", repository)
+		fmt.Fprintf(s.env.Stderr, "cadre doesn't know %s. A project names a repo before cadre knows it.\n", printable(anyOf(names)))
 		return 1
 	case err != nil:
 		return s.failAPI(err)
@@ -46,6 +46,27 @@ func runCheckoutLink(ctx context.Context, s *session, _ []string) int {
 			printable(filepath.Join(linked.Path, "AGENTS.md")), s.baseURL)
 	}
 	return 0
+}
+
+// linkFirstKnown links path to the first of names that cadre knows. When it knows none, the error is
+// api.ErrRepositoryNotFound. Any other failure stops at the name it came for.
+func linkFirstKnown(ctx context.Context, client *api.Client, names []string, path string) (api.LinkedCheckout, error) {
+	for _, name := range names {
+		linked, err := client.LinkCheckout(ctx, name, path)
+		if !errors.Is(err, api.ErrRepositoryNotFound) {
+			return linked, err
+		}
+	}
+	return api.LinkedCheckout{}, api.ErrRepositoryNotFound
+}
+
+// anyOf is names in a sentence: "a", "a or b", "a, b or c".
+func anyOf(names []string) string {
+	last := len(names) - 1
+	if last == 0 {
+		return names[0]
+	}
+	return strings.Join(names[:last], ", ") + " or " + names[last]
 }
 
 // maxAgentsMD is how much of AGENTS.md is read: GitHub's contents API, which cadre reads it through, gives no more.
@@ -90,17 +111,17 @@ func hasSkillsSection(text string) bool {
 	return false
 }
 
-// mainCheckout is the working directory's origin, as "owner/name", and the top level of its main checkout.
-func mainCheckout(ctx context.Context) (repository, path string, err error) {
+// mainCheckout is the names the working directory's origin can give the repo, and the top level of its main checkout.
+func mainCheckout(ctx context.Context) (names []string, path string, err error) {
 	checkout, err := git.Open(ctx)
 	if err != nil {
-		return "", "", err
+		return nil, "", err
 	}
-	if repository, err = checkout.Repository(ctx); err != nil {
-		return "", "", err
+	if names, err = checkout.RepositoryNames(ctx); err != nil {
+		return nil, "", err
 	}
 	if path, err = checkout.Main(ctx); err != nil {
-		return "", "", err
+		return nil, "", err
 	}
-	return repository, path, nil
+	return names, path, nil
 }

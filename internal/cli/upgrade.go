@@ -17,7 +17,7 @@ import (
 )
 
 // installCommand installs the latest release in ~/.local/bin, for when upgrade can't.
-const installCommand = `gh release download -R cadreapp/cadre_cli --pattern "cadre_$(uname -s)_$(uname -m).tar.gz" -O - | tar -xz -C ~/.local/bin cadre`
+const installCommand = `curl -fsSL https://github.com/cadreapp/cadre_cli/releases/latest/download/cadre_$(uname -s)_$(uname -m).tar.gz | tar -xz -C ~/.local/bin cadre`
 
 // releaseVersion is MAJOR.MINOR.PATCH, the version GoReleaser stamps from a v* tag.
 // Anything else, such as "dev" or a snapshot, is a development build.

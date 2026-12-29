@@ -7,40 +7,109 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/cadreapp/cadre_cli/internal/git"
 )
 
-func TestParseRepository(t *testing.T) {
+func TestRepositoryNamesStartWithTheWholePath(t *testing.T) {
 	cases := map[string]string{
-		"git@github.com:colette-club/colette-api.git":             "colette-club/colette-api",
-		"git@github-work:colette-club/colette-api.git":            "colette-club/colette-api",
-		"ssh://git@github.com/colette-club/colette-api.git":       "colette-club/colette-api",
-		"https://github.com/colette-club/colette-api":             "colette-club/colette-api",
-		"https://github.com/colette-club/colette-api.git/":        "colette-club/colette-api",
-		"https://x-token@github.com/Colette-Club/Colette-API.git": "Colette-Club/Colette-API",
-		"/tmp/x/colette-club/colette-api.git":                     "colette-club/colette-api",
-		"ssh://git@github.com:22/colette-club/colette-api.git":    "colette-club/colette-api",
-		"github.com:colette-club/colette-api.git":                 "colette-club/colette-api",
-		"file:///tmp/x/colette-club/colette-api.git":              "colette-club/colette-api",
-		"":                                     "",
-		"colette-api":                          "",
-		"https://github.com/colette-api":       "",
-		"https://github.com/colette-api.git/":  "",
-		"https://github.com":                   "",
-		"git@github.com:colette-api.git":       "",
-		"github.com:colette-api.git":           "",
-		"ssh://git@github.com/colette-api.git": "",
-		"ssh://git@github.com:22/colette-api":  "",
-		"file:///colette-api.git":              "",
-		"git@github.com/colette-api":           "",
+		"git@github.com:colette-club/colette-api.git":                   "colette-club/colette-api",
+		"git@github-work:colette-club/colette-api.git":                  "colette-club/colette-api",
+		"ssh://git@github.com/colette-club/colette-api.git":             "colette-club/colette-api",
+		"https://github.com/colette-club/colette-api":                   "colette-club/colette-api",
+		"https://github.com/colette-club/colette-api.git/":              "colette-club/colette-api",
+		"https://x-token@github.com/Colette-Club/Colette-API.git":       "Colette-Club/Colette-API",
+		"/tmp/x/colette-club/colette-api.git":                           "colette-club/colette-api",
+		"ssh://git@github.com:22/colette-club/colette-api.git":          "colette-club/colette-api",
+		"github.com:colette-club/colette-api.git":                       "colette-club/colette-api",
+		"file:///tmp/x/colette-club/colette-api.git":                    "colette-club/colette-api",
+		"git@gitlab.com:acme/web/shop-api.git":                          "acme/web/shop-api",
+		"gitlab.com:acme/web/shop-api.git":                              "acme/web/shop-api",
+		"git@gitlab.com:/acme/web/shop-api.git":                         "acme/web/shop-api",
+		"ssh://git@gitlab.com/acme/web/shop-api.git":                    "acme/web/shop-api",
+		"ssh://git@gitlab.acme.com:2222/acme/web/shop-api.git":          "acme/web/shop-api",
+		"https://gitlab.com/acme/web/shop-api":                          "acme/web/shop-api",
+		"https://ada:token@gitlab.acme.com:8443/acme/web/shop-api.git/": "acme/web/shop-api",
+		"git@gitlab.com:acme/web/store/front/shop-api.git":              "acme/web/store/front/shop-api",
+		"https://code.acme.com/git/acme/shop-api":                       "git/acme/shop-api",
+		"/tmp/x/acme/web/shop-api.git":                                  "web/shop-api",
+		"file:///tmp/x/acme/web/shop-api.git":                           "web/shop-api",
+		"file://localhost/tmp/x/acme/web/shop-api.git":                  "web/shop-api",
+		"ada:secret@gitlab.com/acme/shop-api.git":                       "acme/shop-api",
+		"ada:secret@gitlab.com:acme/web/shop-api.git":                   "web/shop-api",
+		"https://ada:sec/ret@gitlab.com/acme/shop-api":                  "acme/shop-api",
+		"https://ada:s@e/cret@gitlab.com/acme/web/shop-api":             "acme/web/shop-api",
+		"ada:secret@gitlab.com/shop-api.git":                            "",
+		"ada:s@e/cret@gitlab.com/acme/shop-api.git":                     "acme/shop-api",
+		"ada:sec/ret@myserver:shop-api.git":                             "",
+		"https://ada:to/k/en@gitlab.com":                                "",
+		"[git@gitlab.acme.com:2222]:acme/web/shop-api.git":              "acme/web/shop-api",
+		"[gitlab.acme.com:2222]:acme/shop-api.git":                      "acme/shop-api",
+		"git@[2001:db8::1]:acme/web/shop-api.git":                       "acme/web/shop-api",
+		"git@[::1]:acme/web/shop-api.git":                               "acme/web/shop-api",
+		"ssh://git@[2001:db8::1]:2222/acme/web/shop-api.git":            "acme/web/shop-api",
+		"https://gitlab.com/acme/web/shop-api.git?private_token=dummy":  "",
+		"https://gitlab.com/acme/web/shop-api/#dummy":                   "",
+		"git@gitlab.com:acme/web/shop-api?private_token=dummy":          "",
+		"/tmp/x/acme/shop#api.git":                                      "",
+		"https://ada:s/e?cret@gitlab.com/acme/shop-api":                 "acme/shop-api",
+		"gitlab.com/acme/shop-api.git?private_token=dummy":              "",
+		"git@git.acme.com:acme/shop#api.git":                            "",
+		"git@git.acme.com:srv/c#/acme/shop-api.git":                     "acme/shop-api",
+		"/tmp/c#/acme/shop-api.git":                                     "acme/shop-api",
+		"":                                                              "",
+		"colette-api":                                                   "",
+		"https://github.com/colette-api":                                "",
+		"https://github.com/colette-api.git/":                           "",
+		"https://github.com":                                            "",
+		"git@github.com:colette-api.git":                                "",
+		"github.com:colette-api.git":                                    "",
+		"ssh://git@github.com/colette-api.git":                          "",
+		"ssh://git@github.com:22/colette-api":                           "",
+		"file:///colette-api.git":                                       "",
+		"git@github.com/colette-api":                                    "",
 	}
 	for remote, want := range cases {
-		got, ok := git.ParseRepository(remote)
-		if got != want || ok != (want != "") {
-			t.Errorf("ParseRepository(%q) = (%q, %v), want (%q, %v)", remote, got, ok, want, want != "")
+		var got string
+		if names := git.RepositoryNames(remote); len(names) > 0 {
+			got = names[0]
+		}
+		if got != want {
+			t.Errorf("RepositoryNames(%q) starts with %q, want %q", remote, got, want)
+		}
+	}
+}
+
+func TestRepositoryNames(t *testing.T) {
+	const deep, shorter, shortest = "acme/web/store/shop-api", "web/store/shop-api", "store/shop-api"
+	for remote, want := range map[string][]string{
+		// A server whose repos can sit under a path: any ending can be the repo's name.
+		"git@git.acme.com:acme/web/store/shop-api.git":            {deep, shorter, shortest},
+		"https://git.acme.com:8443/acme/web/store/shop-api":       {deep, shorter, shortest},
+		"git@gitlab-work:acme/web/store/shop-api.git":             {deep, shorter, shortest},
+		"git@gitlab.com.evil.example:acme/web/store/shop-api":     {deep, shorter, shortest},
+		"https://gitlab.com@evil.example/acme/web/store/shop-api": {deep, shorter, shortest},
+		// github.com and gitlab.com serve repos at the root: only the whole path is one.
+		"git@gitlab.com:acme/web/store/shop-api.git":              {deep},
+		"gitlab.com:acme/web/store/shop-api.git":                  {deep},
+		"https://ada:dummy@GitLab.com/acme/web/store/shop-api":    {deep},
+		"ssh://git@gitlab.com:22/acme/web/store/shop-api":         {deep},
+		"[git@gitlab.com:22]:acme/web/store/shop-api":             {deep},
+		"[gitlab.com:22]:acme/web/store/shop-api":                 {deep},
+		"ssh://git@altssh.gitlab.com:443/acme/web/store/shop-api": {deep},
+		"git@github.com:acme/web/store/shop-api":                  {deep},
+		"ssh://git@ssh.github.com:443/acme/web/store/shop-api":    {deep},
+		"https://ada:p@ss@gitlab.com/acme/web/store/shop-api":     {deep},
+		// Two parts, a local folder, and no repo.
+		"git@git.acme.com:store/shop-api.git": {shortest},
+		"/srv/acme/web/store/shop-api.git":    {shortest},
+		"https://git.acme.com/shop-api":       nil,
+	} {
+		if got := git.RepositoryNames(remote); !slices.Equal(got, want) {
+			t.Errorf("RepositoryNames(%q) = %q, want %q", remote, got, want)
 		}
 	}
 }
@@ -156,16 +225,16 @@ func TestOpenOutsideACheckout(t *testing.T) {
 	}
 }
 
-func TestRepository(t *testing.T) {
+func TestCheckoutRepositoryNames(t *testing.T) {
 	_, work := clone(t)
-	got, err := open(t, work).Repository(context.Background())
-	if err != nil || got != "colette-club/colette-api" {
-		t.Errorf("Repository = (%q, %v)", got, err)
+	got, err := open(t, work).RepositoryNames(context.Background())
+	if err != nil || !slices.Equal(got, []string{"colette-club/colette-api"}) {
+		t.Errorf("RepositoryNames = (%q, %v)", got, err)
 	}
 }
 
-func TestRepositoryWithoutOrigin(t *testing.T) {
-	if _, err := open(t, repo(t)).Repository(context.Background()); !errors.Is(err, git.ErrNotACheckout) {
+func TestCheckoutRepositoryNamesWithoutOrigin(t *testing.T) {
+	if _, err := open(t, repo(t)).RepositoryNames(context.Background()); !errors.Is(err, git.ErrNotACheckout) {
 		t.Errorf("err = %v, want ErrNotACheckout", err)
 	}
 }

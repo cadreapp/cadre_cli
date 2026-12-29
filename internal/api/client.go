@@ -632,8 +632,9 @@ type LinkedCheckout struct {
 	Raw        []byte `json:"-"`
 }
 
-// LinkCheckout tells the server that the repo named githubFullName, written <owner>/<name>, is checked out at path, an
-// absolute folder. It returns ErrRepositoryNotFound, ErrUnauthorized or a *ValidationError when the server refuses it.
+// LinkCheckout tells the server that the repo named githubFullName, its full name on its code host, is checked out at
+// path, an absolute folder. It returns ErrRepositoryNotFound, ErrUnauthorized or a *ValidationError when the server
+// refuses it.
 func (c *Client) LinkCheckout(ctx context.Context, githubFullName, path string) (LinkedCheckout, error) {
 	var linked LinkedCheckout
 	payload, err := json.Marshal(checkoutBody{GitHubFullName: githubFullName, Path: path})
@@ -757,8 +758,8 @@ type RepositoryRef struct {
 	FullName string `json:"full_name"`
 }
 
-// RepositoriesByFullName lists the organization's repositories whose "owner/name" is fullName: one when it follows
-// the repo, none when it doesn't. It returns ErrUnauthorized when the server refuses the key.
+// RepositoriesByFullName lists the organization's repositories whose full name on their code host is fullName: one when
+// it follows the repo, none when it doesn't. It returns ErrUnauthorized when the server refuses the key.
 func (c *Client) RepositoriesByFullName(ctx context.Context, fullName string) ([]RepositoryRef, error) {
 	status, body, err := c.do(ctx, http.MethodGet, "/api/repositories?full_name="+url.QueryEscape(fullName), nil)
 	if err != nil {
