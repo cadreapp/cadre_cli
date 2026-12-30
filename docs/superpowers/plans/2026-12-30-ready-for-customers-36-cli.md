@@ -184,14 +184,15 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 
 **Skills:** `engineering-review:review-companion`, `security-audit:security-audit`, Task 1's.
 
-- [ ] Fetch and rebase on `origin/main`; every check.
-- [ ] The review companion on the whole branch, its passes by a reviewer who wrote none of it, its security reader beside it. Every finding fixed, minor ones included, then only `git diff <last-reviewed-sha>..HEAD`, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
-- [ ] Break check, "Before the PR".
+- [x] Fetch and rebase on `origin/main`; every check.
+- [x] The review companion on the whole branch, its passes by a reviewer who wrote none of it, its security reader beside it. Every finding fixed, minor ones included, then only `git diff <last-reviewed-sha>..HEAD`, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
+- [x] Break check, "Before the PR".
 
 **Rounds:**
 
 - Round 1, c60a213: a security reader kept nothing. The passes, by an agent that had not seen the code: no address deploys from another server without a question, and 13 findings, 1 medium and 12 minor, all fixed in 5f2863e and the commit after it. A test reached the real `gitlab.acme.com` on a Mac; `ssh -G` asked another ssh than git's; an unreadable `url` turned the check off; a repo with no path yet could deploy; the command to run by hand lost `--org`.
 - Round 2, 55235af, the fixes alone, beside a security read of the whole final code, which kept nothing: every fix right, and 4 findings, 1 medium and 3 minor, all fixed. The ssh tests read the developer's own git configuration; an encoded `@[` in a path was misread, though its path refused it; no test held the folder ssh runs in; plan text.
+- Round 3, 592efc1, the fixes alone: clean. The break check on the final code: 100 breaks, 100 caught.
 
 **Rulings:**
 
