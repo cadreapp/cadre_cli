@@ -40,8 +40,9 @@ Deploy it anyway? [y/N]
 - **cadre_cli:** when the answer has a `url`, `checkCheckout` compares origin with it:
   - **The path** is the repo's full name, or the path of `url`, whatever the case. ssh leaves out the path a server sits under, and `https` holds it. No shorter ending counts any more.
   - **The server** is the host's name, whatever the case, without user or port. `ssh.github.com` is `github.com`, and `altssh.gitlab.com` is `gitlab.com`.
-  - **An ssh origin on another name** is looked up with `ssh -G <host>`, whose `hostname` line gives the server an alias stands for. When `ssh` is missing or fails, the name stands as it is.
-  - **An origin with no host,** a local folder, is asked about too: `This checkout's origin is a folder on this computer, and Cadre has …`.
+  - **An ssh origin on another name** is looked up with the ssh that git uses (`GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else `ssh`), asked `-G` with the user, the host and the port that git gives it. Its `hostname` line gives the server an alias stands for. When it is missing, fails or takes over 5 seconds, the name stands as it is.
+  - **An origin with no host,** a local folder whose path ends in the repo's full name, is asked about too: `This checkout's origin is a folder on this computer, and Cadre has …`.
+  - **An address git may read another way than it looks,** such as `https://evil.example#@gitlab.acme.com/acme/web/shop-api.git`, which goes to `evil.example`, is refused with no question. So is an origin that git fetches through a program, `remote.origin.vcs`. The refusal: `cadre can't tell which server this checkout's origin is on. Clone acme/web/shop-api again with git clone '<url>', and run cadre deploy there.` It never says to change origin's address, which would leave the other server's code in the folder.
 - The path is checked first: a wrong path is refused with no question.
 - An answer without `url`, from an older server, or with a `null` one, keeps milestone 23's rule.
 - Vercel and Fly share `checkCheckout`, so both follow. The question comes before the fetch.
@@ -59,7 +60,8 @@ Deploy it anyway? [y/N]
   - a server under a path, `https://code.acme.com/git/acme/shop-api`, from its `https` and its ssh origins;
   - `ssh.github.com` and `altssh.gitlab.com` on port 443;
   - a yes deploys, a no doesn't; `--yes` and no terminal both refuse, and `fly` and `vercel` never run;
-  - a missing `ssh`, and an `ssh` that fails;
+  - a missing `ssh`, and an `ssh` that fails; the ssh that git is told to use, and the port;
+  - addresses that git reads another way, held to git itself, and an origin fetched through a program;
   - an answer without `url`, and one with a `null` `url`, behave as after milestone 23.
 
 ## Limits
@@ -77,4 +79,4 @@ Yes. The new field is added beside the others: an installed command ignores it, 
 
 ## Code files
 
-cadre: `lib/cadre_web/controllers/api/repository_controller.ex` (`show/2`), one file. cadre_cli: `internal/api/client.go` (`Repository`), `internal/git/git.go` (`RepositoryNames`, `splitRemote`), `internal/cli/deploy.go` (`checkCheckout`), `internal/cli/vercel_deploy.go` (`vercelChecks`), `internal/cli/help_commands.go`, five files.
+cadre: `lib/cadre_web/controllers/api/repository_controller.ex` (`show/2`), one file. cadre_cli: `internal/api/client.go` (`Repository`), `internal/git/remote.go` (new: `ParseRemote`, `Checkout.Server`), `internal/git/git.go` (`OriginAddress`, `HasOriginHelper`), `internal/cli/deploy_origin.go` (new: `checkCheckout`), `internal/cli/deploy.go`, `internal/cli/vercel_deploy.go` (`vercelChecks`), `internal/cli/help_commands.go`, seven files.
