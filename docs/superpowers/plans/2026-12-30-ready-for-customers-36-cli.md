@@ -36,7 +36,7 @@
 
   | address | git connects to |
   |---|---|
-  | `https://evil.example.acme.com/acme/web/shop-api.git`, and with `?` | `evil.example` |
+  | `https://evil.example#@gitlab.acme.com/acme/web/shop-api.git`, and with `?` | `evil.example` |
   | `ssh://evil.example%2Fx@gitlab.acme.com/acme/web/shop-api.git` | `evil.example` |
   | `[evil.example]x@gitlab.acme.com:acme/web/shop-api.git` | `evil.example` |
   | `x@[evil.example]y@gitlab.acme.com:acme/web/shop-api.git` | `evil.example` |
@@ -191,7 +191,7 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 **Rulings:**
 
 - A checkout whose origin is a local folder keeps today's rule for its path, the last two parts, so a repo in a subgroup is still refused there. The spec asks about a folder; it doesn't say its path is read another way.
-- `GIT_SSH_COMMAND` and `core.sshCommand` can point ssh at another configuration, which `ssh -G` doesn't read, so an alias defined in both is read from the person's usual one. The spec's Limits accept whoever can edit that configuration.
+- The spec's `ssh -G <host>` asks the ssh that git uses: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else `ssh`. Another configuration can give an alias another server, and git asks the same command the same way before it connects.
 - `ssh -G` gets the user too, where the spec writes `ssh -G <host>`: git gives ssh both, and an alias can depend on the user.
 - An address cadre can't read for sure is refused, not asked about: nobody types one by accident, and the question would name a server that git doesn't connect to.
 - A code host whose ssh name isn't its web name asks each time, and refuses agents, as the spec chose. The help says how to clone so that it doesn't.

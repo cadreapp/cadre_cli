@@ -1,8 +1,11 @@
 package git
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"net/netip"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -66,7 +69,7 @@ func ParseRemote(address string) (Remote, bool) {
 // slash, the address is a local folder.
 func cutSCP(address string) (authority, path string, ok bool) {
 	colon := strings.Index(address, ":")
-	if bracket := strings.Index(address, "]:"); bracket >= 0 {
+	if bracket := strings.Index(address, "]:"); bracket >= 0 && !strings.Contains(address[:bracket], "/") {
 		colon = bracket + 1
 	}
 	if colon < 0 || strings.Contains(address[:colon], "/") {
@@ -107,8 +110,9 @@ func hostName(server string) (string, bool) {
 	if !closed || after != "" && (after[0] != ':' || !digits(after[1:])) {
 		return "", false
 	}
-	if _, err := netip.ParseAddr(inside); err == nil {
-		return inside, true
+	// A zone can be any text, and only means something on one computer.
+	if ip, err := netip.ParseAddr(inside); err == nil {
+		return inside, ip.Zone() == ""
 	}
 	return hostBeforePort(inside + after)
 }
@@ -136,24 +140,44 @@ func webName(host string) string {
 	return host
 }
 
-// Server is the web name of the server git connects to. For an address git takes to ssh, that is the one ssh's
-// configuration gives for the host as typed, which can be an alias. When ssh doesn't say, it is Host.
-func (r Remote) Server(ctx context.Context) string {
-	if r.sshTarget == "" {
-		return r.Host
+// Server is the web name of the server git connects to for remote. For an address git takes to ssh, that is the one
+// ssh's configuration gives for the host as typed, which can be an alias. When ssh doesn't say, it is remote.Host.
+func (c Checkout) Server(ctx context.Context, remote Remote) string {
+	if remote.sshTarget == "" {
+		return remote.Host
 	}
 	ctx, cancel := context.WithTimeout(ctx, sshTimeout)
 	defer cancel()
-	ssh := exec.CommandContext(ctx, "ssh", "-G", "--", r.sshTarget)
+	ssh := c.sshCommand(ctx, "-G", "--", remote.sshTarget)
 	ssh.WaitDelay = sshWaitDelay
+	// ssh has answered in full when only something it started still holds its output.
 	out, err := ssh.Output()
-	if err != nil {
-		return r.Host
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
+		return remote.Host
 	}
 	for line := range strings.Lines(string(out)) {
 		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "hostname "); ok {
 			return webName(name)
 		}
 	}
-	return r.Host
+	return remote.Host
+}
+
+// sshCommand is the ssh that git runs, with args. Another configuration, as in ssh -F work, can give an alias another
+// server. As in git, GIT_SSH_COMMAND comes first, then core.sshCommand, both for a shell to read, then GIT_SSH, a
+// program.
+func (c Checkout) sshCommand(ctx context.Context, args ...string) *exec.Cmd {
+	command := os.Getenv("GIT_SSH_COMMAND")
+	if command == "" {
+		// Unset, git config fails, and there is none.
+		command, _ = run(ctx, c.Dir, "config", "--get", "core.sshCommand")
+	}
+	var ssh *exec.Cmd
+	if command != "" {
+		ssh = exec.CommandContext(ctx, "/bin/sh", append([]string{"-c", command + ` "$@"`, command}, args...)...)
+	} else {
+		ssh = exec.CommandContext(ctx, cmp.Or(os.Getenv("GIT_SSH"), "ssh"), args...)
+	}
+	ssh.Dir = c.Dir
+	return ssh
 }

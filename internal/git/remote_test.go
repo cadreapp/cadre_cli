@@ -39,6 +39,7 @@ var misreadAddresses = []string{
 	"https://gitlab.acme.com:/acme/web/shop-api.git",
 	"https://[gitlab.acme.com]80/acme/web/shop-api.git",
 	"https://[2001:db8::1]:80a/acme/web/shop-api.git",
+	"https://[fe80::1%en0]/acme/web/shop-api.git",
 	":acme/web/shop-api.git",
 	"https:///acme/web/shop-api.git",
 	"git@:acme/web/shop-api.git",
@@ -69,6 +70,7 @@ var readAddresses = []struct{ address, host, path string }{
 	{"ssh://git@altssh.gitlab.com:443/acme/shop-api.git", "gitlab.com", "acme/shop-api"},
 	{"https://code.acme.com/git/acme/shop-api", "code.acme.com", "git/acme/shop-api"},
 	{"git@gitlab_work:acme/shop-api.git", "gitlab_work", "acme/shop-api"},
+	{"git@evil.example:x/a]:/acme/shop-api.git", "evil.example", "x/a]:/acme/shop-api"},
 	{"https://gitlab.acme.com/to/ken@acme/web/shop-api", "gitlab.acme.com", "to/ken@acme/web/shop-api"},
 }
 
@@ -114,7 +116,7 @@ func TestParseRemoteAgreesWithGit(t *testing.T) {
 	}
 	compared := 0
 	for _, address := range addresses {
-		if strings.HasPrefix(address, "http") || strings.HasPrefix(address, "git://") || strings.HasPrefix(address, "ext::") {
+		if lower := strings.ToLower(address); strings.HasPrefix(lower, "http") || strings.HasPrefix(lower, "git://") {
 			continue
 		}
 		t.Run(address, func(t *testing.T) {
@@ -160,8 +162,9 @@ func sshHost(t *testing.T, address string) string {
 	}
 	cmd := exec.Command("git", "ls-remote", address)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GIT_SSH_COMMAND="+fake, "GIT_SSH_VARIANT=ssh", "GIT_CONFIG_GLOBAL="+os.DevNull,
-		"GIT_CONFIG_SYSTEM="+os.DevNull)
+	// Only ssh, so that git runs no helper that could reach the network, as git-remote-HTTPS on a disk that ignores case.
+	cmd.Env = append(os.Environ(), "GIT_SSH_COMMAND="+fake, "GIT_SSH_VARIANT=ssh", "GIT_ALLOW_PROTOCOL=ssh",
+		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	_ = cmd.Run() // The fake ssh always fails.
 	raw, err := os.ReadFile(log)
 	if err != nil {
@@ -174,13 +177,25 @@ func sshHost(t *testing.T, address string) string {
 // fakeSSH puts an ssh first on PATH that logs its arguments and runs answer. The log is empty while ssh hasn't run.
 func fakeSSH(t *testing.T, answer string) (log string) {
 	t.Helper()
-	dir := t.TempDir()
-	log = filepath.Join(dir, "log")
-	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\n"+answer+"\n"), 0o755); err != nil {
+	t.Setenv("GIT_SSH_COMMAND", "")
+	t.Setenv("GIT_SSH", "")
+	program, log := sshProgram(t, "ssh", answer)
+	t.Setenv("PATH", filepath.Dir(program)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+// sshProgram writes a program that logs its arguments and runs answer, in a folder whose name holds a space.
+func sshProgram(t *testing.T, name, answer string) (program, log string) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "a folder")
+	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	return log
+	program, log = filepath.Join(dir, name), filepath.Join(dir, "log")
+	if err := os.WriteFile(program, []byte("#!/bin/sh\necho \"$*\" >> '"+log+"'\n"+answer+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return program, log
 }
 
 // answering is what the real ssh -G prints around the server's name, which is on its hostname line.
@@ -190,11 +205,62 @@ func answering(server string) string {
 
 func serverOf(t *testing.T, address string) string {
 	t.Helper()
+	return serverIn(t, git.Checkout{Dir: t.TempDir()}, address)
+}
+
+func serverIn(t *testing.T, checkout git.Checkout, address string) string {
+	t.Helper()
 	remote, ok := git.ParseRemote(address)
 	if !ok {
 		t.Fatalf("ParseRemote(%q) = false", address)
 	}
-	return remote.Server(context.Background())
+	return checkout.Server(context.Background(), remote)
+}
+
+// An alias can stand for one server to the ssh on PATH, and for another to the ssh that git is told to use.
+func TestServerAsksTheSSHThatGitUses(t *testing.T) {
+	const address = "git@gitlab-work:acme/shop-api.git"
+	for _, tc := range []struct {
+		name                     string
+		command, config, program bool
+		want                     string
+	}{
+		{"GIT_SSH_COMMAND first", true, true, true, "command.example"},
+		{"then core.sshCommand", false, true, true, "config.example"},
+		{"then GIT_SSH", false, false, true, "program.example"},
+		{"then ssh", false, false, false, "path.example"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeSSH(t, answering("path.example"))
+			checkout := open(t, repo(t))
+			command, asked := sshProgram(t, "command", answering("command.example"))
+			config, configAsked := sshProgram(t, "config", answering("config.example"))
+			program, programAsked := sshProgram(t, "program", answering("program.example"))
+			if tc.command {
+				t.Setenv("GIT_SSH_COMMAND", "'"+command+"' -F work")
+			}
+			if tc.config {
+				if _, err := exec.Command("git", "-C", checkout.Dir, "config", "core.sshCommand", "'"+config+"' -F work").Output(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.program {
+				t.Setenv("GIT_SSH", program)
+			}
+
+			if got := serverIn(t, checkout, address); got != tc.want {
+				t.Errorf("Server = %q, want %q", got, tc.want)
+			}
+			switch {
+			case tc.command:
+				assertLog(t, asked, "-F work -G -- git@gitlab-work")
+			case tc.config:
+				assertLog(t, configAsked, "-F work -G -- git@gitlab-work")
+			case tc.program:
+				assertLog(t, programAsked, "-G -- git@gitlab-work")
+			}
+		})
+	}
 }
 
 func assertLog(t *testing.T, log, want string) {
@@ -245,6 +311,8 @@ func TestServerIsTheNameTypedWhenSSHCantSay(t *testing.T) {
 		})
 	}
 	t.Run("ssh is missing", func(t *testing.T) {
+		t.Setenv("GIT_SSH_COMMAND", "")
+		t.Setenv("GIT_SSH", "")
 		t.Setenv("PATH", t.TempDir())
 		if got := serverOf(t, "git@gitlab-work:acme/shop-api.git"); got != "gitlab-work" {
 			t.Errorf("Server = %q, want gitlab-work", got)

@@ -182,8 +182,8 @@ func (c Checkout) OriginMain(ctx context.Context) (string, error) {
 	return run(ctx, c.Dir, "rev-parse", "--verify", "refs/remotes/origin/main")
 }
 
-// rootHosts serve every repo at the root, so the whole path is the repo's name. The ssh ones answer on port 443.
-var rootHosts = []string{"github.com", "ssh.github.com", "gitlab.com", "altssh.gitlab.com"}
+// rootHosts, by their web names, serve every repo at the root, so the whole path is the repo's name.
+var rootHosts = []string{"github.com", "gitlab.com"}
 
 // RepositoryNames is the full names a remote's repo can have on its code host, the longest first, or none when the
 // remote names no repo. The first is the whole path after the host, without .git: "owner/name", or more parts for a
@@ -199,7 +199,7 @@ func RepositoryNames(remote string) []string {
 	if host == "" {
 		parts = parts[len(parts)-2:]
 	}
-	if slices.Contains(rootHosts, host) {
+	if slices.Contains(rootHosts, webName(host)) {
 		return []string{strings.Join(parts, "/")}
 	}
 	var names []string

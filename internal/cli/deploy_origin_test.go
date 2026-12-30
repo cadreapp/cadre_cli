@@ -33,6 +33,12 @@ func (r *deployRig) forCase(t *testing.T, address string) {
 	r.t = t
 	r.h.out.Reset()
 	r.h.errb.Reset()
+	r.h.deps.Stdin, r.h.deps.Terminal = strings.NewReader(""), nil
+	for _, left := range []string{r.log, r.sshAsked()} {
+		if err := os.Remove(left); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatal(err)
+		}
+	}
 	r.git(r.clone, "remote", "set-url", "origin", address)
 }
 
@@ -147,10 +153,15 @@ func TestDeployRefusesAnotherPathWhateverTheServer(t *testing.T) {
 
 // A repo with no path yet has an address that ends in its bare name, which is no checkout's path.
 func TestDeployRefusesACheckoutOfARepoWithNoPathYet(t *testing.T) {
-	r := newWebShopRig(t, "git@github.com:acme/shop-api.git")
+	r := newWebShopRig(t, "")
 	r.fullName, r.url = "shop-api", `"https://github.com/shop-api"`
+	for _, origin := range []string{"git@github.com:acme/shop-api.git", "git@github.com:shop-api.git"} {
+		t.Run(origin, func(t *testing.T) {
+			r.forCase(t, origin)
 
-	r.assertRefused(r.deploy(), "This folder isn't a checkout of shop-api. Run cadre deploy in one.\n")
+			r.assertRefused(r.deploy(), "This folder isn't a checkout of shop-api. Run cadre deploy in one.\n")
+		})
+	}
 }
 
 func TestDeployFromAnotherServerAsks(t *testing.T) {
@@ -209,6 +220,7 @@ func TestDeployFromAnotherServerIsRefusedWithNobodyToAsk(t *testing.T) {
 		{"--json", false, []string{"--json"}, serverRefused},
 		{"--app", false, []string{"--app", "colette-api-prod"}, run + " --app colette-api-prod in your own terminal.\n"},
 		{"--all", false, []string{"--all"}, run + " --all in your own terminal.\n"},
+		{"--org", false, []string{"--org", "colette"}, run + " --org colette in your own terminal.\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r.forCase(t, "git@evil.example:acme/web/shop-api.git")
@@ -271,7 +283,7 @@ func TestTheQuestionComesBeforeTheFetch(t *testing.T) {
 // Without the repo's address there is nothing to compare: the path alone decides, as it did before Cadre sent one.
 func TestDeployWhenCadreSendsNoAddress(t *testing.T) {
 	for _, tc := range []struct{ name, url string }{
-		{"an older server", ""}, {"null", "null"}, {"an address with no server", `"file:///acme/web/shop-api"`},
+		{"an older server", ""}, {"null", "null"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newWebShopRig(t, "git@evil.example:x/acme/web/shop-api.git")
@@ -281,6 +293,36 @@ func TestDeployWhenCadreSendsNoAddress(t *testing.T) {
 			r.assertSSHNotAsked()
 		})
 	}
+}
+
+// An address that is there and can't be compared is no reason to skip the comparison.
+func TestDeployWhenCadresAddressCantBeRead(t *testing.T) {
+	r := newWebShopRig(t, "")
+	for _, url := range []string{
+		`"file:///acme/web/shop-api"`, `"gitlab.acme.com/acme/web/shop-api"`, `"https://gitl\u0430b.acme.com/acme/web/shop-api"`,
+		`"https://[::1%\u001b[31m]/acme/web/shop-api"`,
+	} {
+		t.Run(url, func(t *testing.T) {
+			r.forCase(t, "git@evil.example:acme/web/shop-api.git")
+			r.url = url
+			r.types("y\n")
+
+			r.assertRefused(r.deploy(), notWebShop)
+		})
+	}
+}
+
+// Cadre's names reach the question from outside, so an escape or a new line in one can't forge what follows.
+func TestTheQuestionShowsCadresNamesOnOneLine(t *testing.T) {
+	r := newWebShopRig(t, "git@evil.example:acme/web/shop-api.git")
+	r.fullName = `acme/web/shop-api\u001b[2J\nFake`
+	r.name = "shop\x1b[2J\nFake"
+	r.targets = `{"platform":"fly","name":"prod\u001b[2J\nFake","settings":{"app":"prod"},"tracked":true}`
+	r.resolves = map[string]string{"prod": "prod\x1b[2J\nFake"}
+
+	r.assertRefused(r.deploy("--app", "prod"),
+		"This checkout's origin is on evil.example, and Cadre has acme/web/shop-api [2J Fake on gitlab.acme.com.\n"+
+			"Not deployed. To deploy from this checkout anyway, run cadre deploy shop [2J Fake --app prod [2J Fake in your own terminal.\n")
 }
 
 func TestVercelDeployFromAnotherServer(t *testing.T) {

@@ -513,11 +513,12 @@ app's name, a name it had before it was renamed, or its Fly app or Vercel
 project. --all refuses a repo with apps on more than one platform.
 
 The checkout has to come from the repo: its git remote, origin, is compared
-with the address Cadre has. When origin is on another server, cadre names both
-and asks, at a terminal only: --yes doesn't answer it, and an agent or a script
-is refused. An ssh alias counts as the server it stands for. If your code host
-answers ssh under another name than its web address, clone with the web name
-and give that name the other one as its HostName in ~/.ssh/config.
+with the address Cadre has. When origin is on another server, or is a folder on
+this computer, cadre says so and asks, at a terminal only: --yes doesn't answer
+it, and an agent or a script is refused. An ssh alias counts as the server it
+stands for. If your code host answers ssh under another name, such as
+ssh.gitlab.acme.com, use its web name in origin, and add it to ~/.ssh/config:
+Host gitlab.acme.com, then HostName ssh.gitlab.acme.com.
 
 For a Fly app, cadre runs fly deploy at the checkout's top level, with the
 commit as the image label, so Cadre can tie the deploy to it. It refuses unless
