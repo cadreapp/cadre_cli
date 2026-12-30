@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -83,7 +84,11 @@ func parseServer(authority, path string, ssh bool) (Remote, bool) {
 	at := strings.LastIndex(authority, "@")
 	user, server := authority[:at+1], authority[at+1:]
 	host, ok := hostName(server)
-	if !ok || !plain(user) || strings.Count(user, "@") > 1 || ssh && strings.Contains(authority, "%") {
+	if !ok || !plain(user) || strings.Count(user, "@") > 1 {
+		return Remote{}, false
+	}
+	// git takes the host from the first @[ it finds, in the path too, and a colon in an ssh user can end the host early.
+	if strings.Contains(path, "@[") || ssh && (strings.Contains(authority, "%") || strings.Contains(user, ":")) {
 		return Remote{}, false
 	}
 	remote := Remote{Host: webName(host), Path: strings.TrimSuffix(strings.Trim(path, "/"), ".git")}
@@ -107,7 +112,7 @@ func hostName(server string) (string, bool) {
 		return hostBeforePort(server)
 	}
 	inside, after, closed := strings.Cut(inside, "]")
-	if !closed || after != "" && (after[0] != ':' || !digits(after[1:])) {
+	if !closed || after != "" && (after[0] != ':' || !isPort(after[1:])) {
 		return "", false
 	}
 	// A zone can be any text, and only means something on one computer.
@@ -120,15 +125,17 @@ func hostName(server string) (string, bool) {
 func hostBeforePort(server string) (string, bool) {
 	host, port, hasPort := strings.Cut(server, ":")
 	named := host != "" && !strings.ContainsFunc(host, func(r rune) bool { return !hostRune(r) })
-	return host, named && (!hasPort || digits(port))
+	return host, named && (!hasPort || isPort(port))
 }
 
 func hostRune(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '.' || r == '-' || r == '_'
 }
 
-func digits(text string) bool {
-	return text != "" && strings.Trim(text, "0123456789") == ""
+// isPort is false for a number past the last port, which git leaves in the host.
+func isPort(text string) bool {
+	_, err := strconv.ParseUint(text, 10, 16)
+	return err == nil
 }
 
 // webName is host in lower case, by its web name when it answers ssh under another.

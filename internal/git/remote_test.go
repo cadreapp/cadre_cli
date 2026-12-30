@@ -46,6 +46,11 @@ var misreadAddresses = []string{
 	"ssh://git@[gitlab.acme.com/acme/web/shop-api.git",
 	"git@[gitlab].acme.com:acme/web/shop-api.git",
 	"ssh://git@[gitlab].acme.com/acme/web/shop-api.git",
+	"gitlab.acme.com:x/git@[evil.example]:22/acme/web/shop-api.git",
+	"ssh://gitlab.acme.com/x@[evil.example]/acme/web/shop-api.git",
+	"git://gitlab.acme.com/x@[evil.example]/acme/web/shop-api.git",
+	"git:@[gitlab.acme.com:22]:acme/web/shop-api.git",
+	"ssh://git@gitlab.acme.com:65536/acme/web/shop-api.git",
 	"https://[gitlab].acme.com/acme/web/shop-api.git",
 	"ssh://git@[gitlab.acme.com:22]:33/acme/web/shop-api.git",
 }

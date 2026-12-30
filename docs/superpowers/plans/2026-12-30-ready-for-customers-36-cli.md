@@ -50,7 +50,7 @@
 - `git remote get-url origin` is the address `git fetch origin` uses, with `insteadOf`, a `pushurl` or several addresses.
 - Production answers `url` for the organization's repos.
 
-- While building: `git@[gitlab].acme.com:acme/x` connects to `gitlab`, and a first version read `gitlab.acme.com`. It is refused too. `ParseRemote` was then held to git on some 14,000 random addresses, with a fake `ssh`: whenever it reads one, git names the same host.
+- While building: `git@[gitlab].acme.com:acme/x` connects to `gitlab`, and a first version read `gitlab.acme.com`. `ParseRemote` was then held to git on random addresses, with a fake `ssh`: whenever it reads one that git takes to ssh, git names the same host. The review's first round widened the pieces, which found four more kinds, all refused or read right now: `@[` in the path, a colon in an ssh user, a port past 65535, and `]:` after a slash. The last run, 13,189 addresses, found none.
 
 ## Review focus
 
@@ -104,11 +104,11 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
 - What `ParseRemote` reads, and nothing else:
   - a URL whose scheme, in lower case, is `https`, `http`, `git`, `ssh`, `git+ssh` or `ssh+git`; the scp form, a colon before any slash; `file://` and any other text with no colon before a slash, which are local folders. `<helper>::…` and other schemes are unreadable;
   - no `?`, `#`, `\`, space or control character anywhere in an address with a server;
-  - no `[`, `]` or second `@` in the user; no `%` before the path of an ssh or `git` address;
-  - a host of ASCII letters, digits, `.`, `-` and `_`, or in brackets, alone or with a port as in `git@[host:2222]:path`, or an IPv6 address in brackets; a port of digits.
-- `Server` runs `ssh -G -- <user@host>`, as git names them, and reads the line that starts with `hostname `. No `ssh`, a failure, no such line, or no answer in 5 seconds (`WaitDelay` 1 second, as `findVercel`): `Host`.
+  - no `[`, `]` or second `@` in the user, no `:` in an ssh user, no `@[` in the path; no `%` before the path of an ssh or `git` address;
+  - a host of ASCII letters, digits, `.`, `-` and `_`, or in brackets, alone or with a port as in `git@[host:2222]:path`, or an IPv6 address in brackets, without a zone; a port up to 65535.
+- `Server`, a method of `Checkout`, runs the ssh that git uses with `-G -- <user@host>`, as git names them, and reads the line that starts with `hostname `. No `ssh`, a failure, no such line, or no answer in 5 seconds (`WaitDelay` 1 second, as `findVercel`): `Host`.
 - `checkCheckout`, in order:
-  1. With no `URL`, or one that names no server, today's rule, unchanged: one of `RepositoryNames` is the full name.
+  1. With no `URL`, today's rule, unchanged: one of `RepositoryNames` is the full name. A `URL` that is there and can't be read, or names no server, refuses.
   2. An origin `ParseRemote` can't read: the refusal, with no question.
   3. With an origin on a server, `Remote.Path` is the full name or the path of `URL`, whatever the case, else the refusal. A local folder keeps today's two last parts.
   4. `Remote.Host` is the `URL`'s host: done, and `ssh` isn't run. Else `Server` is: done. Else the question.
@@ -187,6 +187,10 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - [ ] Fetch and rebase on `origin/main`; every check.
 - [ ] The review companion on the whole branch, its passes by a reviewer who wrote none of it, its security reader beside it. Every finding fixed, minor ones included, then only `git diff <last-reviewed-sha>..HEAD`, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
 - [ ] Break check, "Before the PR".
+
+**Rounds:**
+
+- Round 1, c60a213: a security reader kept nothing. The passes, by an agent that had not seen the code: no address deploys from another server without a question, and 13 findings, 1 medium and 12 minor, all fixed in 5f2863e and the commit after it. A test reached the real `gitlab.acme.com` on a Mac; `ssh -G` asked another ssh than git's; an unreadable `url` turned the check off; a repo with no path yet could deploy; the command to run by hand lost `--org`.
 
 **Rulings:**
 
