@@ -53,12 +53,13 @@ type flyApp struct {
 // deployFlags are deploy's flags. At most one of app and all is given.
 type deployFlags struct {
 	app      string // the one app to deploy, by its name in cadre
+	org      string // the organization --org or CADRE_ORG names, or empty
 	all, yes bool
 }
 
-// deployChecks run in this order. The first to return an error ends the deploy, with that error as the refusal.
+// deployChecks run in this order, once checkCheckout has passed. The first to return an error ends the deploy, with that
+// error as the refusal.
 var deployChecks = []func(context.Context, *deployment) error{
-	checkCheckout,
 	checkBranch,
 	checkClean,
 	checkOrigin,
@@ -69,6 +70,8 @@ var deployChecks = []func(context.Context, *deployment) error{
 // runDeploy dispatches `deploy <repo> [--app <name>|--all] [--yes]`.
 func runDeploy(env Env, asJSON bool, org string, args []string) int {
 	var flags deployFlags
+	// A name out of shape is runCommand's to refuse.
+	flags.org, _, _ = namedOrganization(env, org)
 	args, flags.yes = splitBoolFlag(args, "--yes")
 	args, flags.all = splitBoolFlag(args, "--all")
 	app, args, ok := takeFlag(args, "--app")
@@ -82,8 +85,8 @@ func runDeploy(env Env, asJSON bool, org string, args []string) int {
 }
 
 // deploy reads the repo once and asks the server which app an --app name finds, taking that app's Cadre name from the
-// answer (an older server sends none, and the name stands). It then picks the apps to deploy, takes the Vercel path
-// for Vercel apps and the Fly path for any other pick. Anything else ends here.
+// answer (an older server sends none, and the name stands). It then picks the apps to deploy, checks the checkout, and
+// takes the Vercel path for Vercel apps and the Fly path for any other pick. Anything else ends here.
 func deploy(ctx context.Context, s *session, repo string, flags deployFlags) int {
 	shown, err := s.client.ShowRepository(ctx, repo, flags.app)
 	if err != nil {
@@ -100,6 +103,9 @@ func deploy(ctx context.Context, s *session, repo string, flags deployFlags) int
 		return fail(s.env, err)
 	}
 	d := deployment{repository: shown, targets: targets}
+	if err := s.checkCheckout(ctx, &d, flags); err != nil {
+		return fail(s.env, err)
+	}
 	if len(targets) > 0 && targets[0].Platform == "vercel" {
 		return vercelDeploy(ctx, s, d, flags)
 	}
@@ -295,32 +301,6 @@ func (s *session) reportLeft(d *deployment, from int) {
 		name := oneLine(app.name)
 		fmt.Fprintf(s.env.Stderr, "%s wasn't deployed. Deploy it with cadre deploy %s --app %s.\n", name, repo, name)
 	}
-}
-
-// checkCheckout finds the checkout, and holds its origin to the repo the person named.
-func checkCheckout(ctx context.Context, d *deployment) error {
-	checkout, err := git.Open(ctx)
-	if err != nil {
-		return d.notACheckout(err)
-	}
-	names, err := checkout.RepositoryNames(ctx)
-	if err != nil {
-		return d.notACheckout(err)
-	}
-	isTheRepo := func(name string) bool { return strings.EqualFold(name, d.repository.GitHubFullName) }
-	if !slices.ContainsFunc(names, isTheRepo) {
-		return d.notACheckout(git.ErrNotACheckout)
-	}
-	d.checkout = checkout
-	return nil
-}
-
-// notACheckout is the refusal for git.ErrNotACheckout. Any other error, such as a missing git, stays as it is.
-func (d *deployment) notACheckout(err error) error {
-	if errors.Is(err, git.ErrNotACheckout) {
-		return fmt.Errorf("This folder isn't a checkout of %s. Run cadre deploy in one.", oneLine(d.repository.GitHubFullName))
-	}
-	return err
 }
 
 func checkBranch(ctx context.Context, d *deployment) error {

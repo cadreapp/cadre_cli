@@ -45,9 +45,9 @@ type vercelDeployment struct {
 	vercel string      // the path to vercel
 }
 
-// vercelChecks run in this order. The first to return an error ends the deploy, with that error as the refusal.
+// vercelChecks run in this order, once checkCheckout has passed. The first to return an error ends the deploy, with that
+// error as the refusal.
 var vercelChecks = []func(context.Context, *vercelDeployment) error{
-	func(ctx context.Context, v *vercelDeployment) error { return checkCheckout(ctx, &v.deployment) },
 	func(ctx context.Context, v *vercelDeployment) error { return checkClean(ctx, &v.deployment) },
 	checkPushed,
 	findVercelApps,
