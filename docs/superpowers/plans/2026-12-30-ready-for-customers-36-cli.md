@@ -194,13 +194,15 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 2, 55235af, the fixes alone, beside a security read of the whole final code, which kept nothing: every fix right, and 4 findings, 1 medium and 3 minor, all fixed. The ssh tests read the developer's own git configuration; an encoded `@[` in a path was misread, though its path refused it; no test held the folder ssh runs in; plan text.
 - Round 3, 592efc1, the fixes alone: clean. The break check on the final code: 100 breaks, 100 caught.
 - Round 4, 183b063: the review companion in full, on the person's word, its passes by a second agent new to the work, the description included. The security read kept nothing. No address or ordinary alias gets through, and 10 minor findings. Fixed: `remote.origin.vcs`, the port git gives ssh, a local clone of a subgroup's repo, refused though the spec asks, an origin cadre can't read, which now has its own words, `CADRE_ORG` in the command to run by hand, a question with no app to deploy, and tests that needed a temporary folder with no space. The spec's lines on how this is built wait for the person's word. Later, in a change of its own: `cadre link` and the choice of an organization on the same reader.
+- Round 5, 31c6767, the fixes alone: 1 medium and 2 minor, all in the words of the two new refusals, and all fixed. They said how to repair origin, and following that in a stranger's clone deployed its code. The security read kept nothing.
+- A limit, there before: on Vercel, a branch of an old origin that the fetch settings don't cover stays in the checkout after `git remote set-url`, and counts as on origin.
 
 **Rulings:**
 
 - A local folder's path ends in the full name, however many parts it has, and is then asked about, as the spec says.
 - The spec's `ssh -G <host>` asks the ssh that git uses: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else `ssh`. Another configuration can give an alias another server, and git itself asks a command it doesn't recognise with `-G` before it connects.
 - `ssh -G` gets the user too, where the spec writes `ssh -G <host>`: git gives ssh both, and an alias can depend on the user.
-- An address cadre can't read for sure is refused, not asked about: the question would name a server that git may not connect to. The refusal says how to set the repo's own address.
+- An address cadre can't read for sure is refused, not asked about: the question would name a server that git may not connect to. The refusal sends the person to a new clone, never to `git remote set-url`: a new address leaves the other server's code in the folder, and the checks after it then ask for a push.
 - A code host whose ssh name isn't its web name asks each time, and refuses agents, as the spec chose. The help says how to clone so that it doesn't.
 - A Claude cloud session clones through an address on its own machine, and a CI runner can clone from an internal name. Both are refused there now. A deploy needs `fly` or `vercel` signed in, which neither has by default.
 - An `http://` or `git://` origin on the right host counts as the server, though the network could answer in its place.

@@ -31,9 +31,6 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
 		}
 		return nil
 	}
-	if helper := checkout.OriginHelper(ctx); helper != "" {
-		return fmt.Errorf("git fetches this checkout's origin through %s, so cadre can't tell from which server. Run git config --unset remote.origin.vcs, then deploy again.", helper)
-	}
 	home, _ := git.ParseRemote(d.repository.URL)
 	origin, ok := git.ParseRemote(address)
 	switch {
@@ -43,6 +40,8 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
 		return d.unreadableOrigin()
 	case !hasPathOf(origin, home, d.repository):
 		return d.notACheckout(git.ErrNotACheckout)
+	case checkout.HasOriginHelper(ctx):
+		return d.unreadableOrigin()
 	}
 	return s.confirmServer(ctx, d, origin, home, flags)
 }
@@ -54,15 +53,16 @@ func endsInFullName(address string, repo api.Repository) bool {
 	})
 }
 
-// unreadableOrigin is the refusal for an origin that git may take to another server than it seems to name. That origin
-// isn't shown, as it can hold a password. The new one is pasted into a shell, so one that can't be quoted safely is left
-// out.
+// unreadableOrigin is the refusal for an origin that git may fetch from another server than its address seems to name.
+// It never says how to change that address, which would leave another server's code in the folder under the repo's own
+// address: a new clone holds only what the repo's server gives. Origin isn't shown, as it can hold a password. The
+// address to clone is pasted into a shell, so one that can't be quoted safely is left out.
 func (d *deployment) unreadableOrigin() error {
 	address := "<its address>"
 	if quotable(d.repository.URL) {
 		address = "'" + d.repository.URL + "'"
 	}
-	return fmt.Errorf("cadre can't tell which server this checkout's origin is on. If this folder is a checkout of %s, run git remote set-url origin %s, then deploy again.",
+	return fmt.Errorf("cadre can't tell which server this checkout's origin is on. Clone %s again with git clone %s, and run cadre deploy there.",
 		oneLine(d.repository.GitHubFullName), address)
 }
 

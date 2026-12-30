@@ -15,8 +15,8 @@ const (
 	serverAsked   = "Deploy it anyway? [y/N] "
 	serverRefused = "Not deployed. To deploy from this checkout anyway, run cadre deploy colette-api in your own terminal.\n"
 	notWebShop    = "This folder isn't a checkout of acme/web/shop-api. Run cadre deploy in one.\n"
-	unreadable    = "cadre can't tell which server this checkout's origin is on. If this folder is a checkout of acme/web/shop-api, " +
-		"run git remote set-url origin 'https://gitlab.acme.com/acme/web/shop-api', then deploy again.\n"
+	unreadable    = "cadre can't tell which server this checkout's origin is on. Clone acme/web/shop-api again with " +
+		"git clone 'https://gitlab.acme.com/acme/web/shop-api', and run cadre deploy there.\n"
 )
 
 // newWebShopRig is a deployRig for acme/web/shop-api on gitlab.acme.com, whose clone has its origin at address.
@@ -148,7 +148,8 @@ func TestDeployRefusesAnotherPathWhateverTheServer(t *testing.T) {
 	}
 }
 
-// The refusal says how to set an origin right, and shows nothing of the one there, which can hold a password.
+// The refusal sends the person to a new clone, whose code can only come from the repo's server: a new address for this
+// origin would leave another server's code in the folder. It shows nothing of the origin, which can hold a password.
 func TestDeployRefusesAnOriginGitMayReadAnotherWay(t *testing.T) {
 	r := newWebShopRig(t, "")
 	for _, tc := range []struct{ name, origin string }{
@@ -183,8 +184,13 @@ func TestDeployRefusesAnOriginFetchedThroughAHelper(t *testing.T) {
 	r.git(r.clone, "config", "remote.origin.vcs", "other")
 	r.types("y\n")
 
-	r.assertRefused(r.deploy(), "git fetches this checkout's origin through git-remote-other, so cadre can't tell from which server. "+
-		"Run git config --unset remote.origin.vcs, then deploy again.\n")
+	r.assertRefused(r.deploy(), unreadable)
+
+	t.Run("another repo's checkout", func(t *testing.T) {
+		r.forCase(t, "git@gitlab.acme.com:someone/else.git")
+
+		r.assertRefused(r.deploy(), notWebShop)
+	})
 }
 
 // A repo with no path yet has an address that ends in its bare name, which is no checkout's path.
