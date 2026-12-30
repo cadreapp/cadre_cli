@@ -8,11 +8,11 @@
 
 **Spec:** [ready-for-customers-36.md](../specs/ready-for-customers-36.md), its pull request 2. Pull request 1, `url` in `GET /api/repositories/:name`, is cadreapp/cadre#514, live since 30 December.
 
-**Architecture:** `internal/git` reads an address into a server and a path, and asks `ssh -G` what an alias stands for. `checkCheckout` becomes one call in `deploy`, before the Fly and Vercel paths part, since only a session can ask. It checks the path, then the server. An answer without `url` keeps today's rule.
+**Architecture:** `internal/git` reads an address into a server and a path, as strictly as it takes to name the server git connects to, and asks `ssh -G` what an alias stands for. `checkCheckout` becomes one call in `deploy`, before the Fly and Vercel paths part, since only a session can ask. It checks the path, then the server. An answer without `url` keeps today's rule.
 
 **Tech stack:** Go 1.27, the standard library.
 
-**Size:** 6 code files, one pull request.
+**Size:** 7 code files, one pull request.
 
 ## Global constraints
 
@@ -26,23 +26,36 @@
   ```
 
   For a local folder, its first line starts `This checkout's origin is a folder on this computer, and Cadre has …`.
-- With `--yes`, or without a terminal, the first line is followed by `Not deployed. To deploy it anyway, run it again in your own terminal, without --yes.` A no prints `Not deployed.` Each exits 1.
+- With `--yes`, or without a terminal, the first line is followed by `Not deployed. To deploy from this checkout anyway, run cadre deploy <repo> in your own terminal.`, the command with the `--app <name>` or `--all` it was given, and ending `, without --yes.` when it was passed. A no prints `Not deployed.` Each exits 1.
 - Everything shown goes through `oneLine`. Origin's path is never shown: it can hold a password typed in the wrong place.
 - `cadre link` and the choice of an organization don't change: `RepositoryNames` keeps its rule and its tests.
 
 ## Checked on 30 December
 
-- `ssh -G` answers a `hostname` line for any name, the name itself when no alias matches. It matches aliases by exact case: `GitLab-Work` finds `Host GitLab-Work`, `gitlab-work` doesn't. So it gets the host as typed.
+- **git and cadre can read one address as two servers.** Each of these reads as `gitlab.acme.com`, path `acme/web/shop-api`, with today's `splitRemote`, and git connects to another server (seen with a fake `ssh`, and a closed local port for http):
+
+  | address | git connects to |
+  |---|---|
+  | `https://evil.example.acme.com/acme/web/shop-api.git`, and with `?` | `evil.example` |
+  | `ssh://evil.example%2Fx@gitlab.acme.com/acme/web/shop-api.git` | `evil.example` |
+  | `[evil.example]x@gitlab.acme.com:acme/web/shop-api.git` | `evil.example` |
+  | `x@[evil.example]y@gitlab.acme.com:acme/web/shop-api.git` | `evil.example` |
+  | `ssh://[evil.example]x@gitlab.acme.com/acme/web/shop-api.git` | `evil.example` |
+
+  So `ParseRemote` doesn't use `splitRemote` or `hostOf`, and an address it can't read for sure is refused, with no question.
+- `https://ada%40acme.com:token@…` is an ordinary address: a `%` in the user of an http address is fine, and connects where it says.
+- `ssh -G` answers a `hostname` line for any name, the name itself when no alias matches. It matches aliases by exact case: `GitLab-Work` finds `Host GitLab-Work`, `gitlab-work` doesn't. So it gets the host as typed. Its `host` line, just before, holds the name typed.
 - `ssh -G -- -oProxyCommand=…` runs nothing and fails: `hostname contains invalid characters`. The `--` is what keeps such a host from being read as an option.
 - An alias of `ssh.github.com` answers `ssh.github.com`, so the two port 443 names are mapped after the lookup too.
-- `git remote get-url` applies `url.<base>.insteadOf`, so the address compared is the one git fetches from.
+- `git remote get-url origin` is the address `git fetch origin` uses, with `insteadOf`, a `pushurl` or several addresses.
 - Production answers `url` for the organization's repos.
 
 ## Review focus
 
 - A yes to this question, then the open items' own question: both read their answer from the same stdin, and the second still asks. Task 1.
 - An origin with a password before its host, or in its path: neither is shown. Task 1.
-- An alias typed with capitals. Task 1.
+- An address git reads another way than cadre: never deployed, never shown as the right server. Task 1.
+- An alias typed with capitals, or with a `_`. Task 1.
 - A host starting with a dash reaches `ssh` as a host. Task 1.
 - `url` is null, or ends in the bare name: null keeps today's rule, a bare name refuses, as today. Task 1.
 
@@ -52,7 +65,7 @@
 |---|---|
 | `internal/api/client.go` | `Repository.URL`, `json:"url"`: empty when the server sends none, or null |
 | `internal/git/remote.go` (new) | `Remote`, `ParseRemote`, `Remote.Server` |
-| `internal/git/git.go` | `Checkout.OriginAddress`, which `Checkout.RepositoryNames` reads; `splitRemote` and `hostOf` serve both |
+| `internal/git/git.go` | `Checkout.OriginAddress`, which `Checkout.RepositoryNames` reads; `RepositoryNames` stays as it is |
 | `internal/cli/deploy_origin.go` (new) | `checkCheckout`, `notACheckout`, the question |
 | `internal/cli/deploy.go`, `internal/cli/vercel_deploy.go` | `deploy` calls `checkCheckout` once; both lists of checks lose it |
 | `internal/cli/help_commands.go`, `README.md` | the words |
@@ -71,26 +84,32 @@
 type Remote struct {
 	Host string // in lower case, without user, port or brackets, by its web name; empty for a local folder
 	Path string // without .git or the slashes around it; may hold a mistyped password, so never shown
-	// and, unexported, the host as typed in an ssh address
+	// and, unexported, the user and host as git gives them to ssh
 }
 
-func ParseRemote(address string) Remote
+// ParseRemote reads address as git does. It is false for an address that git may take to another server than it seems.
+func ParseRemote(address string) (Remote, bool)
 
 // Server is Host, or for an ssh address the web name of the server ssh's configuration gives for the host as typed.
 func (r Remote) Server(ctx context.Context) string
 
 func (c Checkout) OriginAddress(ctx context.Context) (string, error)
 
-func (s *session) checkCheckout(ctx context.Context, d *deployment, yes bool) error
+func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deployFlags) error
 ```
 
 - Web names: `ssh.github.com` is `github.com`, `altssh.gitlab.com` is `gitlab.com`. Mapped in `ParseRemote` and again on ssh's answer.
-- An ssh address is the scp form, or a `ssh://`, `git+ssh://` or `ssh+git://` URL.
-- `Server` runs `ssh -G -- <host as typed>` and reads the `hostname` line. No `ssh`, a failure or no such line: `Host`.
+- What `ParseRemote` reads, and nothing else:
+  - a URL whose scheme, in lower case, is `https`, `http`, `git`, `ssh`, `git+ssh` or `ssh+git`; the scp form, a colon before any slash; `file://` and any other text with no colon before a slash, which are local folders. `<helper>::…` and other schemes are unreadable;
+  - no `?`, `#`, `\`, space or control character anywhere in an address with a server;
+  - no `[`, `]` or second `@` in the user; no `%` before the path of an ssh or `git` address;
+  - a host of ASCII letters, digits, `.`, `-` and `_`, or in brackets, alone or with a port as in `git@[host:2222]:path`, or an IPv6 address in brackets; a port of digits.
+- `Server` runs `ssh -G -- <user@host>`, as git names them, and reads the line that starts with `hostname `. No `ssh`, a failure, no such line, or no answer in 5 seconds (`WaitDelay` 1 second, as `findVercel`): `Host`.
 - `checkCheckout`, in order:
-  1. With no `URL`, today's rule, unchanged: one of `RepositoryNames` is the full name.
-  2. With a `URL` and an origin on a server, `Remote.Path` is the full name or the path of `URL`, whatever the case, else the refusal. A local folder keeps today's two last parts.
-  3. `Remote.Host` is the `URL`'s host: done, and `ssh` isn't run. Else `Server` is: done. Else the question.
+  1. With no `URL`, or one that names no server, today's rule, unchanged: one of `RepositoryNames` is the full name.
+  2. An origin `ParseRemote` can't read: the refusal, with no question.
+  3. With an origin on a server, `Remote.Path` is the full name or the path of `URL`, whatever the case, else the refusal. A local folder keeps today's two last parts.
+  4. `Remote.Host` is the `URL`'s host: done, and `ssh` isn't run. Else `Server` is: done. Else the question.
 
 - [ ] **Step 1: Failing tests** in `internal/git/remote_test.go`.
   - `TestParseRemote`, host and path:
@@ -105,21 +124,27 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, yes bool) er
     | `ssh://git@ssh.github.com:443/acme/shop-api.git` | `github.com` | `acme/shop-api` |
     | `ssh://git@altssh.gitlab.com:443/acme/shop-api.git` | `gitlab.com` | `acme/shop-api` |
     | `https://code.acme.com/git/acme/shop-api` | `code.acme.com` | `git/acme/shop-api` |
+    | `git@gitlab_work:acme/shop-api.git` | `gitlab_work` | `acme/shop-api` |
+    | `https://ada%40acme.com:token@gitlab.acme.com/acme/shop-api.git` | `gitlab.acme.com` | `acme/shop-api` |
     | `/tmp/acme/shop-api.git`, `file:///tmp/acme/shop-api.git` | empty | |
 
-  - `TestServer`, a fake `ssh` first on `PATH` that writes its arguments to a file:
+  - `TestParseRemoteRefusesWhatGitReadsAnotherWay`: every address of the table above, their `git+ssh://` forms, `ssh://git@gitlab.acme.com%2eevil.example/acme/x.git`, `ext::sh -c x`, `HTTPS://gitlab.acme.com/acme/x`, `svn://gitlab.acme.com/acme/x`, a host with a Cyrillic `а`, one with an escape, `https://gitlab.acme.com:80a/acme/x`.
+  - `TestParseRemoteAgreesWithGit`: for every ssh address of both tests, the real `git ls-remote` with a fake `ssh` that logs its arguments and fails: git names the host `ParseRemote` gives, or `ParseRemote` is false. No network.
+
+  - `TestServer`, a fake `ssh` first on `PATH` that writes its arguments to a file, and answers as the real one does, with `host <name typed>`, `hostkeyalias x` and `hostbasedauthentication no` around the `hostname` line:
 
     | address | `ssh` | server | arguments |
     |---|---|---|---|
-    | `git@GitLab-Work:acme/shop-api.git` | answers `hostname gitlab.acme.com` among other lines | `gitlab.acme.com` | `-G -- GitLab-Work` |
+    | `git@GitLab-Work:acme/shop-api.git` | answers `hostname gitlab.acme.com` | `gitlab.acme.com` | `-G -- git@GitLab-Work` |
     | the same as `ssh://`, `git+ssh://` and `ssh+git://` URLs | the same | `gitlab.acme.com` | the same |
     | `git@gh443:acme/shop-api.git` | answers `hostname ssh.github.com` | `github.com` | |
-    | `git@-oProxyCommand=x:acme/shop-api.git` | exits 255 | `-oproxycommand=x` | `-G -- -oProxyCommand=x` |
-    | `git@gitlab-work:acme/shop-api.git` | exits 255; answers no `hostname` line; isn't on `PATH` | `gitlab-work` | |
+    | `-work:acme/shop-api.git` | exits 255 | `-work` | `-G -- -work` |
+    | `git@gitlab-work:acme/shop-api.git` | exits 255; answers no `hostname` line; never answers; isn't on `PATH` | `gitlab-work` | |
     | `https://gitlab-work/acme/shop-api` | must not run | `gitlab-work` | none |
 
 - [ ] **Step 2: Failing tests** in `internal/cli/deploy_origin_test.go`. The rig gains `url`, sent when set, and a fake `ssh` that answers `-G` with a given host name, or fails, and serves the bare repository otherwise. The repo is `acme/web/shop-api` at `https://gitlab.acme.com/acme/web/shop-api` unless the row says so.
-  - `TestDeployFromTheReposServer`: code 0, fly ran, no question:
+  The first two tests and `TestAnAnswerWithoutAnAddress` pass on today's code: they guard what must keep working, and the break check proves them.
+  - `TestDeployFromTheReposServer`: code 0, fly ran, no question, and in the first row `ssh` is never asked with `-G`:
 
     | origin | |
     |---|---|
@@ -130,13 +155,13 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, yes bool) er
     | `ssh://git@altssh.gitlab.com:443/acme/web/shop-api.git` | at `https://gitlab.com/acme/web/shop-api` |
 
   - `TestDeployFromTheReposServerOverHTTPS`: the clone is on a branch, so `Not on main. Run git switch main.` proves the check passed, with no call to the network: `https://ada:token@gitlab.acme.com:8443/acme/web/shop-api.git`, and `https://code.acme.com/git/acme/shop-api`.
-  - `TestDeployRefusesAnotherPathOnAnyServer`: the refusal, no question, `ssh` not asked with `-G`, at a terminal that would say yes: `git@gitlab.acme.com:x/acme/web/shop-api.git`; `git@gitlab-work:x/acme/web/shop-api.git`; `https://evil.example/x/acme/web/shop-api`; `https://gitlab.acme.com/to/ken@acme/web/shop-api`, whose output holds no `ken`; `url` ending in the bare name `shop-api`.
-  - `TestDeployFromAnotherServerAsks`, origin `git@evil.example:acme/web/shop-api.git`: `y` deploys; `n`, an empty line and a stdin that ends print the question, then `Not deployed.`, and nothing runs. Then a yes with an open item: both questions, and the item's no stops it.
-  - `TestDeployFromAnotherServerIsRefusedWithNobodyToAsk`: no terminal, and `--yes` at one, with stdin holding `y`: the first line, then the `Not deployed. To deploy …` line, code 1, nothing ran, and with `--json` stdout is empty.
-  - `TestTheQuestionNamesTheServer`: an alias that `ssh` says is `evil.example` shows `evil.example`; a missing alias shows the name typed; `https://ada:token@evil.example:8443/…` shows `evil.example`, and the output holds no `ada`, `token` or `8443`; a local folder shows the folder's line; a host holding an escape is shown without it.
+  - `TestDeployRefusesAnotherPathOnAnyServer`: the refusal, no question, `ssh` not asked with `-G`, at a terminal that would say yes: `git@gitlab.acme.com:x/acme/web/shop-api.git`; `git@gitlab-work:x/acme/web/shop-api.git`; `https://evil.example/x/acme/web/shop-api`; `https://gitlab.acme.com/to/ken@acme/web/shop-api`, whose output holds no `ken`; `url` ending in the bare name `shop-api`; a local folder whose last two parts are another repo's; and each address of the table under "Checked on 30 December".
+  - `TestDeployFromAnotherServerAsks`, origin `git@evil.example:acme/web/shop-api.git`: `y` deploys; `n`, an empty line and a stdin that ends print the question, then `Not deployed.`, and nothing runs. Then a yes with an open item: both questions, and the item's no stops it. A local folder with a `url`: a yes deploys. No row says yes to an `https` address, as the fetch would leave the machine.
+  - `TestDeployFromAnotherServerIsRefusedWithNobodyToAsk`: no terminal, and `--yes` at one, with stdin holding `y`: the first line, then the `Not deployed. To deploy …` line, with `--app` and `--all` kept in its command and `without --yes` only for that row, code 1, nothing ran, and with `--json` stdout is empty.
+  - `TestTheQuestionNamesTheServer`: an alias that `ssh` says is `evil.example` shows `evil.example`; a missing alias shows the name typed; `https://ada:token@evil.example:8443/…` shows `evil.example`, and the output holds no `ada`, `token` or `8443`; a local folder shows the folder's line.
   - `TestTheQuestionComesBeforeTheFetch`: origin gone, no terminal: the refusal, not `Could not fetch origin`.
   - `TestAnAnswerWithoutAnAddress`: `url` missing, then null: `git@evil.example:acme/web/shop-api.git` deploys, and `TestDeployFromACheckoutInASubgroup` stays as it is.
-  - In `vercel_deploy_test.go`: a yes builds and promotes; without a terminal, nothing runs.
+  - In `vercel_deploy_test.go`: a yes builds and promotes; without a terminal, and with `--yes` at one, nothing runs.
 - [ ] **Step 3:** Run both packages' new tests. Expected: undefined names, then, with empty bodies, the rows above fail.
 - [ ] **Step 4:** Implement. `deploy` calls `s.checkCheckout` after `pickTargets`, before either path.
 - [ ] **Step 5:** Run the two files, `-run TestDeploy`, `-run TestVercel` and `./internal/git`. Expected: PASS.
@@ -147,7 +172,7 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, yes bool) er
 
 **Skills:** `design:ux-copy`.
 
-- [ ] `cadre help deploy`, a paragraph after the first: "The checkout's origin has to be the repo. When it is on another server than the one Cadre has the repo on, cadre names both and asks, at a terminal only: --yes doesn't answer it, and an agent or a script is refused. An ssh alias counts as the server it stands for." The `--yes` flag: "Go on without asking about what is listed before the deploy", unchanged.
+- [ ] `cadre help deploy`, a paragraph after the first: "The checkout has to come from the repo: its git remote, origin, is compared with the address Cadre has. When origin is on another server, cadre names both and asks, at a terminal only: --yes doesn't answer it, and an agent or a script is refused. An ssh alias counts as the server it stands for. If your code host answers ssh under another name than its web address, clone with the web name and give ssh the other one, as HostName, for it." The `--yes` flag: "Go on without asking about what is listed before the deploy", unchanged.
 - [ ] The same in the README's row, in one sentence, after "from a checkout of the repo".
 - [ ] The help's tests. Commit `docs: cadre deploy holds a checkout to the repo's server`.
 
@@ -164,8 +189,13 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 **Rulings:**
 
 - A checkout whose origin is a local folder keeps today's rule for its path, the last two parts, so a repo in a subgroup is still refused there. The spec asks about a folder; it doesn't say its path is read another way.
-- `GIT_SSH_COMMAND` and `core.sshCommand` can point ssh at another configuration, which `ssh -G` doesn't read. Such an alias is asked about: the safe side.
-- `ssh -G` gets no user name, as the spec has it, so an alias under `Match user git` is asked about.
+- `GIT_SSH_COMMAND` and `core.sshCommand` can point ssh at another configuration, which `ssh -G` doesn't read, so an alias defined in both is read from the person's usual one. The spec's Limits accept whoever can edit that configuration.
+- `ssh -G` gets the user too, where the spec writes `ssh -G <host>`: git gives ssh both, and an alias can depend on the user.
+- An address cadre can't read for sure is refused, not asked about: nobody types one by accident, and the question would name a server that git doesn't connect to.
+- A code host whose ssh name isn't its web name asks each time, and refuses agents, as the spec chose. The help says how to clone so that it doesn't.
+- A Claude cloud session clones through an address on its own machine, and a CI runner can clone from an internal name. Both are refused there now. A deploy needs `fly` or `vercel` signed in, which neither has by default.
+- An `http://` or `git://` origin on the right host counts as the server, though the network could answer in its place.
+- The Cadre skill, in cadre_marketplace, says nothing yet of this refusal: it may try `--yes`, which refuses again. Nothing deploys. Its words are a change of their own.
 
 ### Task 4: the pull request
 
