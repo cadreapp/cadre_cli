@@ -87,8 +87,9 @@ func parseServer(authority, path string, ssh bool) (Remote, bool) {
 	if !ok || !plain(user) || strings.Count(user, "@") > 1 {
 		return Remote{}, false
 	}
-	// git takes the host from the first @[ it finds, in the path too, and a colon in an ssh user can end the host early.
-	if strings.Contains(path, "@[") || ssh && (strings.Contains(authority, "%") || strings.Contains(user, ":")) {
+	// git takes the host from the first @[ it finds, in the path too and once decoded, and a colon in an ssh user can end
+	// the host early.
+	if strings.Contains(path, "[") || strings.Contains(strings.ToLower(path), "%5b") || ssh && (strings.Contains(authority, "%") || strings.Contains(user, ":")) {
 		return Remote{}, false
 	}
 	remote := Remote{Host: webName(host), Path: strings.TrimSuffix(strings.Trim(path, "/"), ".git")}

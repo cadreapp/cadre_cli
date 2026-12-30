@@ -48,6 +48,9 @@ var misreadAddresses = []string{
 	"ssh://git@[gitlab].acme.com/acme/web/shop-api.git",
 	"gitlab.acme.com:x/git@[evil.example]:22/acme/web/shop-api.git",
 	"ssh://gitlab.acme.com/x@[evil.example]/acme/web/shop-api.git",
+	"ssh://gitlab.acme.com/x%40[evil.example]/acme/web/shop-api.git",
+	"ssh://gitlab.acme.com/x@%5Bevil.example]/acme/web/shop-api.git",
+	"ssh://gitlab.acme.com/x%40%5bevil.example]/acme/web/shop-api.git",
 	"git://gitlab.acme.com/x@[evil.example]/acme/web/shop-api.git",
 	"git:@[gitlab.acme.com:22]:acme/web/shop-api.git",
 	"ssh://git@gitlab.acme.com:65536/acme/web/shop-api.git",
@@ -182,6 +185,7 @@ func sshHost(t *testing.T, address string) string {
 // fakeSSH puts an ssh first on PATH that logs its arguments and runs answer. The log is empty while ssh hasn't run.
 func fakeSSH(t *testing.T, answer string) (log string) {
 	t.Helper()
+	gitEnv(t)
 	t.Setenv("GIT_SSH_COMMAND", "")
 	t.Setenv("GIT_SSH", "")
 	program, log := sshProgram(t, "ssh", answer)
@@ -276,6 +280,25 @@ func assertLog(t *testing.T, log, want string) {
 	}
 	if got := strings.TrimSpace(string(raw)); got != want {
 		t.Errorf("ssh was asked %q, want %q", got, want)
+	}
+}
+
+// git runs ssh at the checkout's top level, wherever cadre was started, so a relative command is found from there.
+func TestServerRunsSSHAtTheTopLevel(t *testing.T) {
+	fakeSSH(t, "exit 255")
+	dir := repo(t)
+	program, _ := sshProgram(t, "ssh", answering("gitlab.acme.com"))
+	if err := os.Rename(program, filepath.Join(dir, "myssh")); err != nil {
+		t.Fatal(err)
+	}
+	run(t, dir, "config", "core.sshCommand", "./myssh")
+	folder := filepath.Join(dir, "apps")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := serverIn(t, open(t, folder), "git@gitlab-work:acme/shop-api.git"); got != "gitlab.acme.com" {
+		t.Errorf("Server = %q, want gitlab.acme.com", got)
 	}
 }
 

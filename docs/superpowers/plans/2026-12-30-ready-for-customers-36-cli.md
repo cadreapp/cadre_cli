@@ -66,7 +66,7 @@
 | File | Change |
 |---|---|
 | `internal/api/client.go` | `Repository.URL`, `json:"url"`: empty when the server sends none, or null |
-| `internal/git/remote.go` (new) | `Remote`, `ParseRemote`, `Remote.Server` |
+| `internal/git/remote.go` (new) | `Remote`, `ParseRemote`, `Checkout.Server` |
 | `internal/git/git.go` | `Checkout.OriginAddress`, which `Checkout.RepositoryNames` reads; `RepositoryNames` stays as it is |
 | `internal/cli/deploy_origin.go` (new) | `checkCheckout`, `notACheckout`, the question |
 | `internal/cli/deploy.go`, `internal/cli/vercel_deploy.go` | `deploy` calls `checkCheckout` once; both lists of checks lose it |
@@ -93,7 +93,7 @@ type Remote struct {
 func ParseRemote(address string) (Remote, bool)
 
 // Server is Host, or for an ssh address the web name of the server ssh's configuration gives for the host as typed.
-func (r Remote) Server(ctx context.Context) string
+func (c Checkout) Server(ctx context.Context, remote Remote) string
 
 func (c Checkout) OriginAddress(ctx context.Context) (string, error)
 
@@ -103,8 +103,8 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
 - Web names: `ssh.github.com` is `github.com`, `altssh.gitlab.com` is `gitlab.com`. Mapped in `ParseRemote` and again on ssh's answer.
 - What `ParseRemote` reads, and nothing else:
   - a URL whose scheme, in lower case, is `https`, `http`, `git`, `ssh`, `git+ssh` or `ssh+git`; the scp form, a colon before any slash; `file://` and any other text with no colon before a slash, which are local folders. `<helper>::…` and other schemes are unreadable;
-  - no `?`, `#`, `\`, space or control character anywhere in an address with a server;
-  - no `[`, `]` or second `@` in the user, no `:` in an ssh user, no `@[` in the path; no `%` before the path of an ssh or `git` address;
+  - no `?`, `#`, `\`, space or control character before the path of an address with a server;
+  - no `[`, `]` or second `@` in the user, no `:` in an ssh user, no `[` in the path, plain or as `%5b`; no `%` before the path of an ssh or `git` address;
   - a host of ASCII letters, digits, `.`, `-` and `_`, or in brackets, alone or with a port as in `git@[host:2222]:path`, or an IPv6 address in brackets, without a zone; a port up to 65535.
 - `Server`, a method of `Checkout`, runs the ssh that git uses with `-G -- <user@host>`, as git names them, and reads the line that starts with `hostname `. No `ssh`, a failure, no such line, or no answer in 5 seconds (`WaitDelay` 1 second, as `findVercel`): `Host`.
 - `checkCheckout`, in order:
@@ -191,11 +191,12 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 **Rounds:**
 
 - Round 1, c60a213: a security reader kept nothing. The passes, by an agent that had not seen the code: no address deploys from another server without a question, and 13 findings, 1 medium and 12 minor, all fixed in 5f2863e and the commit after it. A test reached the real `gitlab.acme.com` on a Mac; `ssh -G` asked another ssh than git's; an unreadable `url` turned the check off; a repo with no path yet could deploy; the command to run by hand lost `--org`.
+- Round 2, 55235af, the fixes alone, beside a security read of the whole final code, which kept nothing: every fix right, and 4 findings, 1 medium and 3 minor, all fixed. The ssh tests read the developer's own git configuration; an encoded `@[` in a path was misread, though its path refused it; no test held the folder ssh runs in; plan text.
 
 **Rulings:**
 
 - A checkout whose origin is a local folder keeps today's rule for its path, the last two parts, so a repo in a subgroup is still refused there. The spec asks about a folder; it doesn't say its path is read another way.
-- The spec's `ssh -G <host>` asks the ssh that git uses: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else `ssh`. Another configuration can give an alias another server, and git asks the same command the same way before it connects.
+- The spec's `ssh -G <host>` asks the ssh that git uses: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else `ssh`. Another configuration can give an alias another server, and git itself asks a command it doesn't recognise with `-G` before it connects.
 - `ssh -G` gets the user too, where the spec writes `ssh -G <host>`: git gives ssh both, and an alias can depend on the user.
 - An address cadre can't read for sure is refused, not asked about: nobody types one by accident, and the question would name a server that git doesn't connect to.
 - A code host whose ssh name isn't its web name asks each time, and refuses agents, as the spec chose. The help says how to clone so that it doesn't.
