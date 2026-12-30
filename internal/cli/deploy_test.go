@@ -115,6 +115,7 @@ type deployRig struct {
 	// What the server answers.
 	name     string // the repo's name in its answer, which next-deploy goes by
 	fullName string
+	url      string // the repo's address, as JSON; empty from an older server, which sends none
 	targets  string
 	items    string
 	blocked  string
@@ -222,7 +223,11 @@ func (r *deployRig) startServer() {
 					app = `,"app":` + string(answer)
 				}
 			}
-			writeJSON(w, 200, `{"name":`+string(name)+`,"github_full_name":"`+r.fullName+`","targets":[`+r.targets+`]`+app+`}`)
+			address := ""
+			if r.url != "" {
+				address = `,"url":` + r.url
+			}
+			writeJSON(w, 200, `{"name":`+string(name)+`,"github_full_name":"`+r.fullName+`"`+address+`,"targets":[`+r.targets+`]`+app+`}`)
 		case req.URL.Path == "/api/repositories/"+r.name+"/next-deploy":
 			r.nextQueries = append(r.nextQueries, req.URL.RawQuery)
 			r.answerNextDeploy(w)

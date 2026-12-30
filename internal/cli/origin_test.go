@@ -14,10 +14,13 @@ import (
 )
 
 // originAt sets the clone's origin to address, on a server that the fake ssh stands for: whatever the address, it
-// serves the rig's own bare repository.
+// serves the rig's own bare repository. Asked with -G what a host is, it logs the question, then gives sshSays' answer
+// or fails without one.
 func (r *deployRig) originAt(address string) {
 	r.t.Helper()
-	r.installFly("ssh", "#!/bin/sh\nexec git upload-pack '"+r.origin+"'\n")
+	r.installFly("ssh", "#!/bin/sh\nif [ \"$1\" = -G ]; then\n  echo \"$*\" >> '"+r.sshAsked()+"'\n"+
+		"  [ -n \"$FAKE_SSH_HOST\" ] || exit 255\n  echo \"host $4\"\n  echo \"hostname $FAKE_SSH_HOST\"\n  exit 0\nfi\n"+
+		"exec git upload-pack '"+r.origin+"'\n")
 	r.t.Setenv("GIT_SSH_COMMAND", "'"+filepath.Join(r.flyDir, "ssh")+"'")
 	r.git(r.clone, "remote", "set-url", "origin", address)
 }

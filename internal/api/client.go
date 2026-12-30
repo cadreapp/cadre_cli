@@ -664,6 +664,7 @@ type checkoutBody struct {
 type Repository struct {
 	Name           string   `json:"name"`
 	GitHubFullName string   `json:"github_full_name"`
+	URL            string   `json:"url"` // its address on its code host, or empty when the server doesn't say
 	Targets        []Target `json:"targets"`
 	App            string   `json:"app"`
 	Raw            []byte   `json:"-"`

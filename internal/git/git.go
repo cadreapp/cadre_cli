@@ -30,14 +30,24 @@ func Open(ctx context.Context) (Checkout, error) {
 	return Checkout{Dir: dir}, nil
 }
 
+// OriginAddress is the address git fetches origin from. It can hold a password. Without an origin, the error is
+// ErrNotACheckout.
+func (c Checkout) OriginAddress(ctx context.Context) (string, error) {
+	address, err := run(ctx, c.Dir, "remote", "get-url", "origin")
+	if err != nil {
+		return "", notACheckout(err)
+	}
+	return address, nil
+}
+
 // RepositoryNames is the full names origin's address can give the repo, the longest first. It is never empty without an
 // error.
 func (c Checkout) RepositoryNames(ctx context.Context) ([]string, error) {
-	remote, err := run(ctx, c.Dir, "remote", "get-url", "origin")
+	address, err := c.OriginAddress(ctx)
 	if err != nil {
-		return nil, notACheckout(err)
+		return nil, err
 	}
-	names := RepositoryNames(remote)
+	names := RepositoryNames(address)
 	if len(names) == 0 {
 		return nil, ErrNotACheckout
 	}
