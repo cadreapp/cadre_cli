@@ -15,6 +15,8 @@ const (
 	serverAsked   = "Deploy it anyway? [y/N] "
 	serverRefused = "Not deployed. To deploy from this checkout anyway, run cadre deploy colette-api in your own terminal.\n"
 	notWebShop    = "This folder isn't a checkout of acme/web/shop-api. Run cadre deploy in one.\n"
+	unreadable    = "cadre can't tell which server this checkout's origin is on. If this folder is a checkout of acme/web/shop-api, " +
+		"run git remote set-url origin 'https://gitlab.acme.com/acme/web/shop-api', then deploy again.\n"
 )
 
 // newWebShopRig is a deployRig for acme/web/shop-api on gitlab.acme.com, whose clone has its origin at address.
@@ -133,12 +135,7 @@ func TestDeployRefusesAnotherPathWhateverTheServer(t *testing.T) {
 		{"the end of the path", "git@gitlab.acme.com:web/shop-api.git"},
 		{"a password in the path", "https://gitlab.acme.com/to/ken@acme/web/shop-api"},
 		{"a local folder", "/tmp/web/shop-web.git"},
-		{"a host that ends at a #", "https://evil.example#@gitlab.acme.com/acme/web/shop-api.git"},
-		{"a host that ends at a ?", "https://evil.example?@gitlab.acme.com/acme/web/shop-api.git"},
-		{"a host in an encoded path", "ssh://evil.example%2Fx@gitlab.acme.com/acme/web/shop-api.git"},
-		{"a host in brackets", "[evil.example]x@gitlab.acme.com:acme/web/shop-api.git"},
-		{"a host in brackets after a user", "x@[evil.example]y@gitlab.acme.com:acme/web/shop-api.git"},
-		{"a host in brackets in a URL", "ssh://[evil.example]x@gitlab.acme.com/acme/web/shop-api.git"},
+		{"a local folder with an owner that ends the same", "/tmp/my-acme/web/shop-api.git"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r.forCase(t, tc.origin)
@@ -149,6 +146,45 @@ func TestDeployRefusesAnotherPathWhateverTheServer(t *testing.T) {
 			r.assertSSHNotAsked()
 		})
 	}
+}
+
+// The refusal says how to set an origin right, and shows nothing of the one there, which can hold a password.
+func TestDeployRefusesAnOriginGitMayReadAnotherWay(t *testing.T) {
+	r := newWebShopRig(t, "")
+	for _, tc := range []struct{ name, origin string }{
+		{"a host that ends at a #", "https://evil.example#@gitlab.acme.com/acme/web/shop-api.git"},
+		{"a host that ends at a ?", "https://evil.example?@gitlab.acme.com/acme/web/shop-api.git"},
+		{"a host in an encoded path", "ssh://evil.example%2Fx@gitlab.acme.com/acme/web/shop-api.git"},
+		{"a host in brackets", "[evil.example]x@gitlab.acme.com:acme/web/shop-api.git"},
+		{"a host in brackets after a user", "x@[evil.example]y@gitlab.acme.com:acme/web/shop-api.git"},
+		{"a host in brackets in a URL", "ssh://[evil.example]x@gitlab.acme.com/acme/web/shop-api.git"},
+		{"an empty port", "https://gitlab.acme.com:/acme/web/shop-api.git"},
+		{"an ssh password", "ssh://git:token@gitlab.acme.com/acme/web/shop-api.git"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r.forCase(t, tc.origin)
+			r.types("y\n")
+
+			r.assertRefused(r.deploy(), unreadable)
+			r.assertSSHNotAsked()
+		})
+	}
+	t.Run("an address that can't be pasted", func(t *testing.T) {
+		r.forCase(t, "https://gitlab.acme.com:/acme/web/shop-api.git")
+		r.url = `"https://gitlab.acme.com/acme/web/shop-api'$(x)"`
+
+		r.assertRefused(r.deploy(), strings.Replace(unreadable, "'https://gitlab.acme.com/acme/web/shop-api'", "<its address>", 1))
+	})
+}
+
+// git fetches such an origin through a program, whatever its address says.
+func TestDeployRefusesAnOriginFetchedThroughAHelper(t *testing.T) {
+	r := newWebShopRig(t, "git@gitlab.acme.com:acme/web/shop-api.git")
+	r.git(r.clone, "config", "remote.origin.vcs", "other")
+	r.types("y\n")
+
+	r.assertRefused(r.deploy(), "git fetches this checkout's origin through git-remote-other, so cadre can't tell from which server. "+
+		"Run git config --unset remote.origin.vcs, then deploy again.\n")
 }
 
 // A repo with no path yet has an address that ends in its bare name, which is no checkout's path.
@@ -191,6 +227,29 @@ func TestDeployFromAnotherServerAsks(t *testing.T) {
 			r.assertRefused(r.deploy(), otherServer+serverAsked+tc.ending+refusedAnswer)
 		})
 	}
+}
+
+// The person's own terminal may not have the CADRE_ORG that this run had.
+func TestTheCommandToRunByHandNamesTheOrganization(t *testing.T) {
+	r := newWebShopRig(t, "git@evil.example:acme/web/shop-api.git")
+	getenv := r.h.deps.Getenv
+	r.h.deps.Getenv = func(key string) string {
+		if key == "CADRE_ORG" {
+			return "colette"
+		}
+		return getenv(key)
+	}
+
+	r.assertRefused(r.deploy(), otherServer+"Not deployed. To deploy from this checkout anyway, run cadre deploy colette-api --org colette in your own terminal.\n")
+}
+
+// With no app to deploy there is nothing to accept, so the refusal that says so comes without a question.
+func TestDeployFromAnotherServerWithNoAppAsksNothing(t *testing.T) {
+	r := newWebShopRig(t, "git@evil.example:acme/web/shop-api.git")
+	r.targets = ""
+	r.types("y\n")
+
+	r.assertRefused(r.deploy(), refusedNoTarget)
 }
 
 // A yes to the server is no yes to what the pull requests need first.
@@ -270,6 +329,11 @@ func TestDeployFromALocalFolderAsks(t *testing.T) {
 		r.url = `"https://github.com/colette-club/colette-api"`
 
 		r.assertRefused(r.deploy(), asked+serverRefused)
+	})
+	t.Run("a repo in a subgroup, in another case", func(t *testing.T) {
+		r := newWebShopRig(t, "/srv/git/Acme/Web/Shop-API.git")
+
+		r.assertRefused(r.deploy(), "This checkout's origin is a folder on this computer, and Cadre has acme/web/shop-api on gitlab.acme.com.\n"+serverRefused)
 	})
 }
 

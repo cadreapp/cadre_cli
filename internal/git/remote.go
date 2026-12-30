@@ -35,8 +35,9 @@ type Remote struct {
 	// Path is without .git or the slashes around it. It can hold a password typed in the wrong place, so it is never
 	// shown.
 	Path string
-	// sshTarget is the user and host git gives ssh, as typed, and empty for an address git doesn't take to ssh.
-	sshTarget string
+	// sshTarget is the user and host git gives ssh, as typed, and empty for an address git doesn't take to ssh. sshPort
+	// is the port it gives with them, or empty.
+	sshTarget, sshPort string
 }
 
 // ParseRemote reads address as git does. It is false for an address it can't read for sure: git, or the curl and ssh it
@@ -46,7 +47,7 @@ func ParseRemote(address string) (Remote, bool) {
 		authority, path, _ := strings.Cut(rest, "/")
 		switch {
 		case scheme == "file":
-			return Remote{}, true
+			return Remote{Path: repoPath(path)}, true
 		case slices.Contains(sshSchemes, scheme):
 			return parseServer(authority, path, true)
 		case scheme == "git" && !strings.Contains(authority, "%"), slices.Contains(webSchemes, scheme):
@@ -58,7 +59,7 @@ func ParseRemote(address string) (Remote, bool) {
 	authority, path, ok := cutSCP(address)
 	switch {
 	case !ok:
-		return Remote{}, true
+		return Remote{Path: repoPath(address)}, true
 	case strings.HasPrefix(path, ":"): // <helper>::<address>, which git gives to a program
 		return Remote{}, false
 	default:
@@ -83,20 +84,35 @@ func cutSCP(address string) (authority, path string, ok bool) {
 func parseServer(authority, path string, ssh bool) (Remote, bool) {
 	at := strings.LastIndex(authority, "@")
 	user, server := authority[:at+1], authority[at+1:]
-	host, ok := hostName(server)
-	if !ok || !plain(user) || strings.Count(user, "@") > 1 {
+	host, port, ok := splitPort(server)
+	switch {
+	case !ok, !plain(user), strings.Count(user, "@") > 1, holdsBracket(path):
+		return Remote{}, false
+	case ssh && !plainForSSH(authority, user):
 		return Remote{}, false
 	}
-	// git takes the host from the first @[ it finds, in the path too and once decoded, and a colon in an ssh user can end
-	// the host early.
-	if strings.Contains(path, "[") || strings.Contains(strings.ToLower(path), "%5b") || ssh && (strings.Contains(authority, "%") || strings.Contains(user, ":")) {
-		return Remote{}, false
-	}
-	remote := Remote{Host: webName(host), Path: strings.TrimSuffix(strings.Trim(path, "/"), ".git")}
+	remote := Remote{Host: webName(host), Path: repoPath(path)}
 	if ssh {
-		remote.sshTarget = user + host
+		remote.sshTarget, remote.sshPort = user+host, port
 	}
 	return remote, true
+}
+
+// repoPath is path without the slashes around it and .git, which can be the folder inside a repository too.
+func repoPath(path string) string {
+	return strings.TrimRight(strings.TrimSuffix(strings.Trim(path, "/"), ".git"), "/")
+}
+
+// holdsBracket reports whether path holds an opening bracket, plain or encoded. git takes the host from the first @[ it
+// finds in an address, its path included, once decoded.
+func holdsBracket(path string) bool {
+	return strings.Contains(path, "[") || strings.Contains(strings.ToLower(path), "%5b")
+}
+
+// plainForSSH reports whether git gives ssh the host where it seems to be: git decodes an ssh address first, and a colon
+// in its user can end the host early.
+func plainForSSH(authority, user string) bool {
+	return !strings.Contains(authority, "%") && !strings.Contains(user, ":")
 }
 
 // plain reports whether user holds nothing that makes git or curl find the host before its end: brackets, ?, #, \, a
@@ -105,28 +121,28 @@ func plain(user string) bool {
 	return !strings.ContainsAny(user, `[]?#\ `) && !strings.ContainsFunc(user, func(r rune) bool { return !unicode.IsPrint(r) })
 }
 
-// hostName is server's host, without its port. It is false for anything but a name in ASCII or, in brackets, an IPv6
-// address, with digits as the port. Brackets can hold a name too, with its port inside or after them.
-func hostName(server string) (string, bool) {
+// splitPort splits server into its host and its port, or none. It is false for anything but a name in ASCII or, in
+// brackets, an IPv6 address. Brackets can hold a name too, with its port inside or after them.
+func splitPort(server string) (host, port string, ok bool) {
 	inside, bracketed := strings.CutPrefix(server, "[")
 	if !bracketed {
-		return hostBeforePort(server)
+		return splitNamePort(server)
 	}
 	inside, after, closed := strings.Cut(inside, "]")
 	if !closed || after != "" && (after[0] != ':' || !isPort(after[1:])) {
-		return "", false
+		return "", "", false
 	}
 	// A zone can be any text, and only means something on one computer.
 	if ip, err := netip.ParseAddr(inside); err == nil {
-		return inside, ip.Zone() == ""
+		return inside, strings.TrimPrefix(after, ":"), ip.Zone() == ""
 	}
-	return hostBeforePort(inside + after)
+	return splitNamePort(inside + after)
 }
 
-func hostBeforePort(server string) (string, bool) {
+func splitNamePort(server string) (host, port string, ok bool) {
 	host, port, hasPort := strings.Cut(server, ":")
 	named := host != "" && !strings.ContainsFunc(host, func(r rune) bool { return !hostRune(r) })
-	return host, named && (!hasPort || isPort(port))
+	return host, port, named && (!hasPort || isPort(port))
 }
 
 func hostRune(r rune) bool {
@@ -149,14 +165,19 @@ func webName(host string) string {
 }
 
 // Server is the web name of the server git connects to for remote. For an address git takes to ssh, that is the one
-// ssh's configuration gives for the host as typed, which can be an alias. When ssh doesn't say, it is remote.Host.
+// ssh's configuration gives for the user, host and port as typed. The host can be an alias. When ssh doesn't say, it is
+// remote.Host.
 func (c Checkout) Server(ctx context.Context, remote Remote) string {
 	if remote.sshTarget == "" {
 		return remote.Host
 	}
 	ctx, cancel := context.WithTimeout(ctx, sshTimeout)
 	defer cancel()
-	ssh := c.sshCommand(ctx, "-G", "--", remote.sshTarget)
+	args := []string{"-G"}
+	if remote.sshPort != "" {
+		args = append(args, "-p", remote.sshPort)
+	}
+	ssh := c.sshCommand(ctx, append(args, "--", remote.sshTarget)...)
 	ssh.WaitDelay = sshWaitDelay
 	// ssh has answered in full when only something it started still holds its output.
 	out, err := ssh.Output()

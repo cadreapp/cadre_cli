@@ -22,7 +22,7 @@ func TestServerStopsWaitingForSSH(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\n"+tc.script+"\n"), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			t.Setenv("GIT_SSH_COMMAND", filepath.Join(dir, "ssh"))
+			t.Setenv("GIT_SSH_COMMAND", "'"+filepath.Join(dir, "ssh")+"'")
 			defer func(timeout, delay time.Duration) { sshTimeout, sshWaitDelay = timeout, delay }(sshTimeout, sshWaitDelay)
 			sshTimeout, sshWaitDelay = tc.timeout, tc.delay
 			remote, ok := ParseRemote("git@gitlab-work:acme/shop-api.git")

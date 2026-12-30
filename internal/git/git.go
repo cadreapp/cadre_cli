@@ -40,6 +40,16 @@ func (c Checkout) OriginAddress(ctx context.Context) (string, error) {
 	return address, nil
 }
 
+// OriginHelper is the program git fetches origin through, or empty when git fetches it itself, from OriginAddress.
+func (c Checkout) OriginHelper(ctx context.Context) string {
+	// Unset, git config fails, and there is none.
+	vcs, err := run(ctx, c.Dir, "config", "--get", "remote.origin.vcs")
+	if err != nil || vcs == "" {
+		return ""
+	}
+	return "git-remote-" + vcs
+}
+
 // RepositoryNames is the full names origin's address can give the repo, the longest first. It is never empty without an
 // error.
 func (c Checkout) RepositoryNames(ctx context.Context) ([]string, error) {

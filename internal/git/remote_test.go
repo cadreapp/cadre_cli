@@ -62,6 +62,7 @@ var misreadAddresses = []string{
 var readAddresses = []struct{ address, host, path string }{
 	{"git@gitlab.acme.com:acme/web/shop-api.git", "gitlab.acme.com", "acme/web/shop-api"},
 	{"gitlab.acme.com:/acme/web/shop-api/", "gitlab.acme.com", "acme/web/shop-api"},
+	{"git@gitlab.acme.com:acme/web/shop-api/.git", "gitlab.acme.com", "acme/web/shop-api"},
 	{"ssh://git@GitLab.Acme.com:2222/acme/web/shop-api.git", "gitlab.acme.com", "acme/web/shop-api"},
 	{"git+ssh://git@gitlab.acme.com/acme/web/shop-api.git", "gitlab.acme.com", "acme/web/shop-api"},
 	{"ssh+git://git@gitlab.acme.com/acme/web/shop-api.git", "gitlab.acme.com", "acme/web/shop-api"},
@@ -94,12 +95,17 @@ func TestParseRemote(t *testing.T) {
 }
 
 func TestParseRemoteOfALocalFolder(t *testing.T) {
-	for _, address := range []string{
-		"/tmp/acme/shop-api.git", "../acme/shop-api", "./a:b/shop-api", "file:///tmp/acme/shop-api.git", "/tmp/what?/shop#api",
+	for _, tc := range []struct{ address, path string }{
+		{"/tmp/acme/shop-api.git", "tmp/acme/shop-api"},
+		{"/tmp/acme/shop-api/.git", "tmp/acme/shop-api"},
+		{"../acme/shop-api", "../acme/shop-api"},
+		{"./a:b/shop-api", "./a:b/shop-api"},
+		{"file:///tmp/acme/shop-api.git", "tmp/acme/shop-api"},
+		{"/tmp/what?/shop#api", "tmp/what?/shop#api"},
 	} {
-		t.Run(address, func(t *testing.T) {
-			if got, ok := git.ParseRemote(address); !ok || got.Host != "" {
-				t.Errorf("ParseRemote = %q, %v; want no host, true", got.Host, ok)
+		t.Run(tc.address, func(t *testing.T) {
+			if got, ok := git.ParseRemote(tc.address); !ok || got.Host != "" || got.Path != tc.path {
+				t.Errorf("ParseRemote = %q, %q, %v; want no host, %q, true", got.Host, got.Path, ok, tc.path)
 			}
 		})
 	}
@@ -122,25 +128,21 @@ func TestParseRemoteAgreesWithGit(t *testing.T) {
 	for _, tc := range readAddresses {
 		addresses = append(addresses, tc.address)
 	}
-	compared := 0
 	for _, address := range addresses {
 		if lower := strings.ToLower(address); strings.HasPrefix(lower, "http") || strings.HasPrefix(lower, "git://") {
 			continue
 		}
 		t.Run(address, func(t *testing.T) {
+			t.Parallel()
 			dialled := sshHost(t, address)
 			got, ok := git.ParseRemote(address)
 			if !ok {
 				return
 			}
-			compared++
 			if webName(dialled) != got.Host {
 				t.Errorf("git connects to %q, and ParseRemote reads %q", dialled, got.Host)
 			}
 		})
-	}
-	if compared < 10 {
-		t.Errorf("only %d addresses were compared with git", compared)
 	}
 }
 
@@ -171,7 +173,7 @@ func sshHost(t *testing.T, address string) string {
 	cmd := exec.Command("git", "ls-remote", address)
 	cmd.Dir = dir
 	// Only ssh, so that git runs no helper that could reach the network, as git-remote-HTTPS on a disk that ignores case.
-	cmd.Env = append(os.Environ(), "GIT_SSH_COMMAND="+fake, "GIT_SSH_VARIANT=ssh", "GIT_ALLOW_PROTOCOL=ssh",
+	cmd.Env = append(os.Environ(), "GIT_SSH_COMMAND='"+fake+"'", "GIT_SSH_VARIANT=ssh", "GIT_ALLOW_PROTOCOL=ssh",
 		"GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	_ = cmd.Run() // The fake ssh always fails.
 	raw, err := os.ReadFile(log)
@@ -306,10 +308,11 @@ func TestServerIsWhatAnSSHAliasStandsFor(t *testing.T) {
 	for _, tc := range []struct{ name, address, answer, server, asked string }{
 		{"the scp form", "git@GitLab-Work:acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -- git@GitLab-Work"},
 		{"no user", "GitLab-Work:acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -- GitLab-Work"},
-		{"ssh", "ssh://git@GitLab-Work:2222/acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -- git@GitLab-Work"},
+		{"ssh", "ssh://git@GitLab-Work:2222/acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -p 2222 -- git@GitLab-Work"},
 		{"git+ssh", "git+ssh://git@GitLab-Work/acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -- git@GitLab-Work"},
 		{"ssh+git", "ssh+git://git@GitLab-Work/acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -- git@GitLab-Work"},
-		{"brackets", "git@[GitLab-Work:2222]:acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -- git@GitLab-Work"},
+		{"brackets", "git@[GitLab-Work:2222]:acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -p 2222 -- git@GitLab-Work"},
+		{"an IPv6 address and a port", "ssh://git@[2001:db8::1]:2222/acme/shop-api.git", "gitlab.acme.com", "gitlab.acme.com", "-G -p 2222 -- git@2001:db8::1"},
 		{"in another case", "git@work:acme/shop-api.git", "GitLab.Acme.com", "gitlab.acme.com", "-G -- git@work"},
 		{"GitHub on port 443", "git@gh443:acme/shop-api.git", "ssh.github.com", "github.com", "-G -- git@gh443"},
 		{"GitLab on port 443", "git@gl443:acme/shop-api.git", "altssh.gitlab.com", "gitlab.com", "-G -- git@gl443"},

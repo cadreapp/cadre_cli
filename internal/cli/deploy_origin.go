@@ -31,9 +31,17 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
 		}
 		return nil
 	}
+	if helper := checkout.OriginHelper(ctx); helper != "" {
+		return fmt.Errorf("git fetches this checkout's origin through %s, so cadre can't tell from which server. Run git config --unset remote.origin.vcs, then deploy again.", helper)
+	}
 	home, _ := git.ParseRemote(d.repository.URL)
 	origin, ok := git.ParseRemote(address)
-	if home.Host == "" || !ok || !hasPathOf(origin, address, home, d.repository) {
+	switch {
+	case home.Host == "":
+		return d.notACheckout(git.ErrNotACheckout)
+	case !ok:
+		return d.unreadableOrigin()
+	case !hasPathOf(origin, home, d.repository):
 		return d.notACheckout(git.ErrNotACheckout)
 	}
 	return s.confirmServer(ctx, d, origin, home, flags)
@@ -46,23 +54,39 @@ func endsInFullName(address string, repo api.Repository) bool {
 	})
 }
 
-// hasPathOf reports whether origin, read from address, is at the repo's path: its full name, or the path of its own
-// address, home, which holds the folder a server sits under. ssh leaves that folder out, and https has it. A local
-// folder's path is the person's own, so only its end counts. A repo whose full name is a bare name has no path yet.
-func hasPathOf(origin git.Remote, address string, home git.Remote, repo api.Repository) bool {
-	if origin.Host == "" {
-		return endsInFullName(address, repo)
+// unreadableOrigin is the refusal for an origin that git may take to another server than it seems to name. That origin
+// isn't shown, as it can hold a password. The new one is pasted into a shell, so one that can't be quoted safely is left
+// out.
+func (d *deployment) unreadableOrigin() error {
+	address := "<its address>"
+	if quotable(d.repository.URL) {
+		address = "'" + d.repository.URL + "'"
 	}
-	if !strings.Contains(repo.GitHubFullName, "/") {
+	return fmt.Errorf("cadre can't tell which server this checkout's origin is on. If this folder is a checkout of %s, run git remote set-url origin %s, then deploy again.",
+		oneLine(d.repository.GitHubFullName), address)
+}
+
+// hasPathOf reports whether origin is at the repo's path: its full name, or the path of its own address, home, which
+// holds the folder a server sits under. ssh leaves that folder out, and https has it. A local folder can sit anywhere, so
+// its path only ends in the full name. A repo whose full name is a bare name has no path yet.
+func hasPathOf(origin, home git.Remote, repo api.Repository) bool {
+	switch {
+	case !strings.Contains(repo.GitHubFullName, "/"):
 		return false
+	case origin.Host == "":
+		return strings.HasSuffix(strings.ToLower("/"+origin.Path), strings.ToLower("/"+repo.GitHubFullName))
+	default:
+		return strings.EqualFold(origin.Path, repo.GitHubFullName) || strings.EqualFold(origin.Path, home.Path)
 	}
-	return strings.EqualFold(origin.Path, repo.GitHubFullName) || strings.EqualFold(origin.Path, home.Path)
 }
 
 // confirmServer lets origin through when it is on home's server, and otherwise names both and asks. The server can be
 // right under another name, so it is a question. Only a person at a terminal answers it: --yes, an agent or a script
-// never deploys from another server.
+// never deploys from another server. With no app to deploy there is nothing to ask: the checks after it say so.
 func (s *session) confirmServer(ctx context.Context, d *deployment, origin, home git.Remote, flags deployFlags) error {
+	if len(d.targets) == 0 {
+		return nil
+	}
 	where := "a folder on this computer"
 	if origin.Host != "" {
 		if origin.Host == home.Host {
@@ -96,7 +120,7 @@ func byHand(repo api.Repository, flags deployFlags) string {
 		command += " --all"
 	}
 	if flags.org != "" {
-		command += " --org " + oneLine(flags.org)
+		command += " --org " + flags.org
 	}
 	command += " in your own terminal"
 	if flags.yes {

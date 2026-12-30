@@ -47,7 +47,7 @@
 - `ssh -G` answers a `hostname` line for any name, the name itself when no alias matches. It matches aliases by exact case: `GitLab-Work` finds `Host GitLab-Work`, `gitlab-work` doesn't. So it gets the host as typed. Its `host` line, just before, holds the name typed.
 - `ssh -G -- -oProxyCommand=…` runs nothing and fails: `hostname contains invalid characters`. The `--` is what keeps such a host from being read as an option.
 - An alias of `ssh.github.com` answers `ssh.github.com`, so the two port 443 names are mapped after the lookup too.
-- `git remote get-url origin` is the address `git fetch origin` uses, with `insteadOf`, a `pushurl` or several addresses.
+- `git remote get-url origin` is the address `git fetch origin` uses, with `insteadOf`, a `pushurl` or several addresses. With `remote.origin.vcs` set, git fetches through a program instead: refused.
 - Production answers `url` for the organization's repos.
 
 - While building: `git@[gitlab].acme.com:acme/x` connects to `gitlab`, and a first version read `gitlab.acme.com`. `ParseRemote` was then held to git on random addresses, with a fake `ssh`: whenever it reads one that git takes to ssh, git names the same host. The review's first round widened the pieces, which found four more kinds, all refused or read right now: `@[` in the path, a colon in an ssh user, a port past 65535, and `]:` after a slash. The last run, 13,189 addresses, found none.
@@ -110,7 +110,7 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
 - `checkCheckout`, in order:
   1. With no `URL`, today's rule, unchanged: one of `RepositoryNames` is the full name. A `URL` that is there and can't be read, or names no server, refuses.
   2. An origin `ParseRemote` can't read: the refusal, with no question.
-  3. With an origin on a server, `Remote.Path` is the full name or the path of `URL`, whatever the case, else the refusal. A local folder keeps today's two last parts.
+  3. With an origin on a server, `Remote.Path` is the full name or the path of `URL`, whatever the case, else the refusal. A local folder's path ends in the full name.
   4. `Remote.Host` is the `URL`'s host: done, and `ssh` isn't run. Else `Server` is: done. Else the question.
 
 - [x] **Step 1: Failing tests** in `internal/git/remote_test.go`.
@@ -193,13 +193,14 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 1, c60a213: a security reader kept nothing. The passes, by an agent that had not seen the code: no address deploys from another server without a question, and 13 findings, 1 medium and 12 minor, all fixed in 5f2863e and the commit after it. A test reached the real `gitlab.acme.com` on a Mac; `ssh -G` asked another ssh than git's; an unreadable `url` turned the check off; a repo with no path yet could deploy; the command to run by hand lost `--org`.
 - Round 2, 55235af, the fixes alone, beside a security read of the whole final code, which kept nothing: every fix right, and 4 findings, 1 medium and 3 minor, all fixed. The ssh tests read the developer's own git configuration; an encoded `@[` in a path was misread, though its path refused it; no test held the folder ssh runs in; plan text.
 - Round 3, 592efc1, the fixes alone: clean. The break check on the final code: 100 breaks, 100 caught.
+- Round 4, 183b063: the review companion in full, on the person's word, its passes by a second agent new to the work, the description included. The security read kept nothing. No address or ordinary alias gets through, and 10 minor findings. Fixed: `remote.origin.vcs`, the port git gives ssh, a local clone of a subgroup's repo, refused though the spec asks, an origin cadre can't read, which now has its own words, `CADRE_ORG` in the command to run by hand, a question with no app to deploy, and tests that needed a temporary folder with no space. The spec's lines on how this is built wait for the person's word. Later, in a change of its own: `cadre link` and the choice of an organization on the same reader.
 
 **Rulings:**
 
-- A checkout whose origin is a local folder keeps today's rule for its path, the last two parts, so a repo in a subgroup is still refused there. The spec asks about a folder; it doesn't say its path is read another way.
+- A local folder's path ends in the full name, however many parts it has, and is then asked about, as the spec says.
 - The spec's `ssh -G <host>` asks the ssh that git uses: `GIT_SSH_COMMAND`, else `core.sshCommand`, else `GIT_SSH`, else `ssh`. Another configuration can give an alias another server, and git itself asks a command it doesn't recognise with `-G` before it connects.
 - `ssh -G` gets the user too, where the spec writes `ssh -G <host>`: git gives ssh both, and an alias can depend on the user.
-- An address cadre can't read for sure is refused, not asked about: nobody types one by accident, and the question would name a server that git doesn't connect to.
+- An address cadre can't read for sure is refused, not asked about: the question would name a server that git may not connect to. The refusal says how to set the repo's own address.
 - A code host whose ssh name isn't its web name asks each time, and refuses agents, as the spec chose. The help says how to clone so that it doesn't.
 - A Claude cloud session clones through an address on its own machine, and a CI runner can clone from an internal name. Both are refused there now. A deploy needs `fly` or `vercel` signed in, which neither has by default.
 - An `http://` or `git://` origin on the right host counts as the server, though the network could answer in its place.

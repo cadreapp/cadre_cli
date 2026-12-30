@@ -53,7 +53,7 @@ type flyApp struct {
 // deployFlags are deploy's flags. At most one of app and all is given.
 type deployFlags struct {
 	app      string // the one app to deploy, by its name in cadre
-	org      string // the organization --org names, or empty
+	org      string // the organization --org or CADRE_ORG names, or empty
 	all, yes bool
 }
 
@@ -69,7 +69,9 @@ var deployChecks = []func(context.Context, *deployment) error{
 
 // runDeploy dispatches `deploy <repo> [--app <name>|--all] [--yes]`.
 func runDeploy(env Env, asJSON bool, org string, args []string) int {
-	flags := deployFlags{org: org}
+	var flags deployFlags
+	// A name out of shape is runCommand's to refuse.
+	flags.org, _, _ = namedOrganization(env, org)
 	args, flags.yes = splitBoolFlag(args, "--yes")
 	args, flags.all = splitBoolFlag(args, "--all")
 	app, args, ok := takeFlag(args, "--app")
