@@ -50,6 +50,8 @@
 - `git remote get-url origin` is the address `git fetch origin` uses, with `insteadOf`, a `pushurl` or several addresses.
 - Production answers `url` for the organization's repos.
 
+- While building: `git@[gitlab].acme.com:acme/x` connects to `gitlab`, and a first version read `gitlab.acme.com`. It is refused too. `ParseRemote` was then held to git on some 14,000 random addresses, with a fake `ssh`: whenever it reads one, git names the same host.
+
 ## Review focus
 
 - A yes to this question, then the open items' own question: both read their answer from the same stdin, and the second still asks. Task 1.
@@ -111,7 +113,7 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
   3. With an origin on a server, `Remote.Path` is the full name or the path of `URL`, whatever the case, else the refusal. A local folder keeps today's two last parts.
   4. `Remote.Host` is the `URL`'s host: done, and `ssh` isn't run. Else `Server` is: done. Else the question.
 
-- [ ] **Step 1: Failing tests** in `internal/git/remote_test.go`.
+- [x] **Step 1: Failing tests** in `internal/git/remote_test.go`.
   - `TestParseRemote`, host and path:
 
     | address | host | path |
@@ -142,7 +144,7 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
     | `git@gitlab-work:acme/shop-api.git` | exits 255; answers no `hostname` line; never answers; isn't on `PATH` | `gitlab-work` | |
     | `https://gitlab-work/acme/shop-api` | must not run | `gitlab-work` | none |
 
-- [ ] **Step 2: Failing tests** in `internal/cli/deploy_origin_test.go`. The rig gains `url`, sent when set, and a fake `ssh` that answers `-G` with a given host name, or fails, and serves the bare repository otherwise. The repo is `acme/web/shop-api` at `https://gitlab.acme.com/acme/web/shop-api` unless the row says so.
+- [x] **Step 2: Failing tests** in `internal/cli/deploy_origin_test.go`. The rig gains `url`, sent when set, and a fake `ssh` that answers `-G` with a given host name, or fails, and serves the bare repository otherwise. The repo is `acme/web/shop-api` at `https://gitlab.acme.com/acme/web/shop-api` unless the row says so.
   The first two tests and `TestAnAnswerWithoutAnAddress` pass on today's code: they guard what must keep working, and the break check proves them.
   - `TestDeployFromTheReposServer`: code 0, fly ran, no question, and in the first row `ssh` is never asked with `-G`:
 
@@ -162,19 +164,19 @@ func (s *session) checkCheckout(ctx context.Context, d *deployment, flags deploy
   - `TestTheQuestionComesBeforeTheFetch`: origin gone, no terminal: the refusal, not `Could not fetch origin`.
   - `TestAnAnswerWithoutAnAddress`: `url` missing, then null: `git@evil.example:acme/web/shop-api.git` deploys, and `TestDeployFromACheckoutInASubgroup` stays as it is.
   - In `vercel_deploy_test.go`: a yes builds and promotes; without a terminal, and with `--yes` at one, nothing runs.
-- [ ] **Step 3:** Run both packages' new tests. Expected: undefined names, then, with empty bodies, the rows above fail.
-- [ ] **Step 4:** Implement. `deploy` calls `s.checkCheckout` after `pickTargets`, before either path.
-- [ ] **Step 5:** Run the two files, `-run TestDeploy`, `-run TestVercel` and `./internal/git`. Expected: PASS.
-- [ ] **Step 6:** By hand, with the built binary against no server: `go vet`, and `ssh -G` on this Mac's own configuration through `TestServer`'s first row with the real `ssh` and `-F` left out, to see the real output's shape. Nothing is deployed.
-- [ ] **Step 7:** Break check on the task's lines. Commit `feat: cadre deploy asks before it deploys a clone from another server`.
+- [x] **Step 3:** Run both packages' new tests. Expected: undefined names, then, with empty bodies, the rows above fail.
+- [x] **Step 4:** Implement. `deploy` calls `s.checkCheckout` after `pickTargets`, before either path.
+- [x] **Step 5:** Run the two files, `-run TestDeploy`, `-run TestVercel` and `./internal/git`. Expected: PASS.
+- [x] **Step 6:** By hand, with the built binary against no server: `go vet`, and `ssh -G` on this Mac's own configuration through `TestServer`'s first row with the real `ssh` and `-F` left out, to see the real output's shape. Nothing is deployed.
+- [x] **Step 7:** Break check on the task's lines. Commit `feat: cadre deploy asks before it deploys a clone from another server`.
 
 ### Task 2: the words
 
 **Skills:** `design:ux-copy`.
 
-- [ ] `cadre help deploy`, a paragraph after the first: "The checkout has to come from the repo: its git remote, origin, is compared with the address Cadre has. When origin is on another server, cadre names both and asks, at a terminal only: --yes doesn't answer it, and an agent or a script is refused. An ssh alias counts as the server it stands for. If your code host answers ssh under another name than its web address, clone with the web name and give ssh the other one, as HostName, for it." The `--yes` flag: "Go on without asking about what is listed before the deploy", unchanged.
-- [ ] The same in the README's row, in one sentence, after "from a checkout of the repo".
-- [ ] The help's tests. Commit `docs: cadre deploy holds a checkout to the repo's server`.
+- [x] `cadre help deploy`, a paragraph after the first: "The checkout has to come from the repo: its git remote, origin, is compared with the address Cadre has. When origin is on another server, cadre names both and asks, at a terminal only: --yes doesn't answer it, and an agent or a script is refused. An ssh alias counts as the server it stands for. If your code host answers ssh under another name than its web address, clone with the web name and give ssh the other one, as HostName, for it." The `--yes` flag: "Go on without asking about what is listed before the deploy", unchanged.
+- [x] The same in the README's row, in one sentence, after "from a checkout of the repo".
+- [x] The help's tests. Commit `docs: cadre deploy holds a checkout to the repo's server`.
 
 cadre_cli has no page under `docs/` but specs and plans, so there is no docs task.
 
