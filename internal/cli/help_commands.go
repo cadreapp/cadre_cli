@@ -517,8 +517,8 @@ with the address Cadre has. When origin is on another server, or is a folder on
 this computer, cadre says so and asks, at a terminal only: --yes doesn't answer
 it, and an agent or a script is refused. An ssh alias counts as the server it
 stands for. If your code host answers ssh under another name, such as
-ssh.gitlab.acme.com, clone with its web name, and add that to ~/.ssh/config:
-Host gitlab.acme.com, then HostName ssh.gitlab.acme.com.
+ssh.gitlab.acme.com, add its web name to ~/.ssh/config: Host gitlab.acme.com,
+then HostName ssh.gitlab.acme.com. Then clone with the web name.
 
 For a Fly app, cadre runs fly deploy at the checkout's top level, with the
 commit as the image label, so Cadre can tie the deploy to it. It refuses unless

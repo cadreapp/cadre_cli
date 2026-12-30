@@ -195,6 +195,7 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 3, 592efc1, the fixes alone: clean. The break check on the final code: 100 breaks, 100 caught.
 - Round 4, 183b063: the review companion in full, on the person's word, its passes by a second agent new to the work, the description included. The security read kept nothing. No address or ordinary alias gets through, and 10 minor findings. Fixed: `remote.origin.vcs`, the port git gives ssh, a local clone of a subgroup's repo, refused though the spec asks, an origin cadre can't read, which now has its own words, `CADRE_ORG` in the command to run by hand, a question with no app to deploy, and tests that needed a temporary folder with no space. The spec's lines on how this is built are corrected in Cadre, on the person's word. Later, in a change of its own: `cadre link` and the choice of an organization on the same reader.
 - Round 5, 31c6767, the fixes alone: 1 medium and 2 minor, all in the words of the two new refusals, and all fixed. They said how to repair origin, and following that in a stranger's clone deployed its code. The security read kept nothing.
+- Round 6, 5563a03, the fixes alone: 1 minor, the order of the help's two ssh steps, fixed. Nothing left leads to deploying another server's code. The break check on the final code: 112 breaks, 112 caught.
 - A limit, there before: on Vercel, a branch of an old origin that the fetch settings don't cover stays in the checkout after `git remote set-url`, and counts as on origin.
 
 **Rulings:**
