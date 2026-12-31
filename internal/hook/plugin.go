@@ -269,7 +269,7 @@ var domain = regexp.MustCompile(`\.[a-z0-9]+$`)
 // sure, could be an ssh alias's, or could hold a password typed in the wrong place.
 func repositoryAddress(address string) string {
 	remote, ok := git.ParseRemote(address)
-	if !ok || remote.Host == "" || !strings.Contains(remote.Path, "/") || strings.ContainsAny(remote.Path, "@?#") {
+	if !ok || !strings.Contains(remote.Path, "/") || strings.ContainsAny(remote.Path, "@?#") {
 		return ""
 	}
 	scheme, host := "https", remote.Host

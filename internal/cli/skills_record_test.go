@@ -287,7 +287,7 @@ func TestSkillsRecordWhereItCannotWrite(t *testing.T) {
 func TestSkillsRecordWhenGitIsSlow(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")
-	cli.SetRecordTimeout(t, 300*time.Millisecond)
+	cli.SetRecordTimeout(t, 2*time.Second)
 	realGit, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)

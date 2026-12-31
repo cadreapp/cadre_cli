@@ -76,9 +76,6 @@ func skillIn(root, dir, skill string) string {
 // says that others have it.
 func (f Finder) isCommand(name string, folders []string) bool {
 	file := filepath.FromSlash(strings.ReplaceAll(name, ":", "/")) + ".md"
-	if !filepath.IsLocal(file) {
-		return false
-	}
 	places := []string{f.ClaudeDir}
 	for _, folder := range folders {
 		places = append(places, filepath.Join(folder, ".claude"))
@@ -242,7 +239,7 @@ func fingerprint(ctx context.Context, folder string) string {
 			continue
 		}
 		text, err := fs.ReadFile(files, name)
-		if err != nil || ctx.Err() != nil {
+		if err != nil {
 			return ""
 		}
 		fmt.Fprintf(hash, "%s\x00%d\x00", name, len(text))

@@ -340,11 +340,20 @@ func TestAPrivateSkillOfTheSessionsProject(t *testing.T) {
 		t.Errorf("from a folder of the repo: %+v, want none", got)
 	}
 
+	r.agentIn = r.worktree
+	for _, name := range []string{"deploy", "local:run"} {
+		if got, ok := r.find(inFolder, name); ok {
+			t.Errorf("from a folder of the repo, in a worktree, %s: %+v, want none", name, got)
+		}
+	}
+
 	outside := filepath.Join(filepath.Dir(r.checkout), "no-repo")
 	write(outside, ".claude/skills/deploy/SKILL.md")
-	r.agentIn = r.worktree
-	if got, ok := r.find(outside, "deploy"); ok {
-		t.Errorf("from a folder with no repo: %+v, want none", got)
+	write(outside, ".claude/commands/other/run.md")
+	for _, name := range []string{"deploy", "other:run"} {
+		if got, ok := r.find(outside, name); ok {
+			t.Errorf("from a folder with no repo, %s: %+v, want none", name, got)
+		}
 	}
 	if err := os.RemoveAll(filepath.Join(outside, ".claude")); err != nil {
 		t.Fatal(err)

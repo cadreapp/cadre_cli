@@ -260,26 +260,33 @@ func TestWhatTheHookAsksLeavesTheIndexAlone(t *testing.T) {
 
 // A partial clone fetches what it lacks when git asks for it, which the hook must never do.
 func TestCodeChangedFetchesNothing(t *testing.T) {
-	origin, _ := clone(t)
+	origin, seed := clone(t)
+	text := strings.Repeat("one line of many\n", 40)
+	write(t, filepath.Join(seed, "code.txt"), text)
+	run(t, seed, "add", "code.txt")
+	run(t, seed, "commit", "-m", "code")
+	run(t, seed, "push", "origin", "main")
 	run(t, origin, "config", "uploadpack.allowFilter", "true")
 	work := filepath.Join(t.TempDir(), "partial")
 	run(t, origin, "clone", "--filter=blob:none", "--no-checkout", "file://"+origin, work)
-	// first.txt's text was never fetched, and telling whether it was renamed takes it.
+	// code.txt's text was never fetched, and git needs it to tell whether moved.txt is the same file renamed.
 	run(t, work, "update-ref", "refs/heads/feature", "HEAD")
 	run(t, work, "symbolic-ref", "HEAD", "refs/heads/feature")
-	commit(t, work, "moved.txt")
+	write(t, filepath.Join(work, "moved.txt"), text+"and one more\n")
+	run(t, work, "add", "moved.txt")
+	run(t, work, "commit", "-q", "-m", "moved") // its summary would look for renames, and fetch the text
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
 
 	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || !got {
 		t.Errorf("CodeChanged = %t, %v, want true", got, err)
 	}
-	text, err := os.ReadFile(trace)
+	calls, err := os.ReadFile(trace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(text), "fetch") {
-		t.Errorf("git fetched:\n%s", text)
+	if strings.Contains(string(calls), "fetch") {
+		t.Errorf("git fetched:\n%s", calls)
 	}
 }
 
