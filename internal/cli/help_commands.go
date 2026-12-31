@@ -19,6 +19,7 @@ var helpGroups = []groupHelp{
 	{"project", "Register, change and archive projects, and claim milestones"},
 	{"spec", "Read and write milestone specs"},
 	{"pr", "Link pull requests to milestones"},
+	{"skills", "Record the skills a milestone's agents use"},
 	{"repo", "Say where repos deploy, and make the tokens apps report with"},
 	{"fly", "Connect Fly orgs, so cadre can read their apps' deploys"},
 	{"fly org", "Connect Fly orgs, so cadre can read their apps' deploys"},
@@ -246,6 +247,18 @@ sync, so an app set by hand changes with it.`,
 					"cadre pr link https://gitlab.com/acme/shop/-/merge_requests/37 live-scores/2",
 					"cadre pr link https://github.com/acme/shop-api/pull/418 --none",
 				},
+			},
+			{
+				name:    "skills track",
+				summary: "Say which milestone this branch is for",
+				forms:   []string{"<project>/<n>"},
+				about: `Writes the milestone in the repo's git config, for the current branch, so the
+skills loaded there are recorded under it. The milestone has to exist, with this
+checkout's repo as one of its repos. Every worktree sees it, and it goes with
+the branch. Run again with another milestone, it replaces the first. cadre
+refuses on the default branch, or when no branch is checked out.`,
+				flags:    []helpRow{{"--json", "Print the milestone and the branch as JSON"}},
+				examples: []string{"cadre skills track wish-reminders/2"},
 			},
 		},
 	},

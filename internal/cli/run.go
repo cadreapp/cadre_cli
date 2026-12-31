@@ -69,6 +69,8 @@ func Run(args []string, env Env) int {
 		return runSpec(env, asJSON, org, args[1:])
 	case "pr":
 		return runPr(env, asJSON, org, args[1:])
+	case "skills":
+		return runSkills(env, asJSON, org, args[1:])
 	case "repo":
 		return runRepo(env, asJSON, org, args[1:])
 	case "fly":

@@ -23,7 +23,12 @@ type Checkout struct{ Dir string }
 
 // Open finds the checkout that holds the working directory.
 func Open(ctx context.Context) (Checkout, error) {
-	dir, err := run(ctx, "", "rev-parse", "--show-toplevel")
+	return OpenAt(ctx, "")
+}
+
+// OpenAt finds the checkout that holds dir, "" being the working directory.
+func OpenAt(ctx context.Context, dir string) (Checkout, error) {
+	dir, err := run(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return Checkout{}, notACheckout(err)
 	}
@@ -95,6 +100,76 @@ func (c Checkout) Main(ctx context.Context) (string, error) {
 // Branch is the current branch, or "" on a detached HEAD.
 func (c Checkout) Branch(ctx context.Context) (string, error) {
 	return run(ctx, c.Dir, "branch", "--show-current")
+}
+
+// milestoneKey is where the repo's git config keeps the milestone of a branch. git moves it when the branch is renamed
+// and drops it when the branch is deleted, and every worktree reads it.
+func milestoneKey(branch string) string { return "branch." + branch + ".cadreMilestone" }
+
+// Milestone is the milestone SetMilestone gave the branch, or "" when it has none.
+func (c Checkout) Milestone(ctx context.Context, branch string) (string, error) {
+	milestone, err := run(ctx, c.Dir, "config", "--local", "--get", milestoneKey(branch))
+	var exit *exitError
+	if errors.As(err, &exit) && exit.code == 1 {
+		return "", nil // git config's exit code for a key that isn't set
+	}
+	return milestone, err
+}
+
+// SetMilestone says which milestone the branch is for, in place of the one it had.
+func (c Checkout) SetMilestone(ctx context.Context, branch, milestone string) error {
+	_, err := run(ctx, c.Dir, "config", "--local", milestoneKey(branch), milestone)
+	return err
+}
+
+// DefaultBranch is origin's default branch as of the last fetch: the one origin/HEAD points at, else main, else
+// master, or "" when origin has none of them here. A checkout made for CI or a cloud session often has no origin/HEAD.
+func (c Checkout) DefaultBranch(ctx context.Context) (string, error) {
+	const origin = "refs/remotes/origin/"
+	out, err := run(ctx, c.Dir, "for-each-ref", "--format=%(refname) %(symref)", origin+"HEAD", origin+"main", origin+"master")
+	if err != nil {
+		return "", err
+	}
+	targets := map[string]string{}
+	for line := range strings.Lines(out) {
+		ref, target, _ := strings.Cut(strings.TrimRight(line, "\n"), " ")
+		targets[ref] = target
+	}
+	if branch, ok := strings.CutPrefix(targets[origin+"HEAD"], origin); ok {
+		return branch, nil
+	}
+	for _, branch := range []string{"main", "master"} {
+		if _, ok := targets[origin+branch]; ok {
+			return branch, nil
+		}
+	}
+	return "", nil
+}
+
+// errNoDefaultBranch means origin has no default branch here, so nothing can be compared with it.
+var errNoDefaultBranch = errors.New("origin has no default branch in this checkout")
+
+// CodeChanged reports whether the checkout differs from where its branch left the default branch in anything but the
+// top docs folder: a commit, an edit, staged or not, or an untracked file. Ignored files don't count.
+func (c Checkout) CodeChanged(ctx context.Context) (bool, error) {
+	branch, err := c.DefaultBranch(ctx)
+	if err != nil {
+		return false, err
+	}
+	if branch == "" {
+		return false, errNoDefaultBranch
+	}
+	base, err := run(ctx, c.Dir, "merge-base", "HEAD", "refs/remotes/origin/"+branch)
+	if err != nil {
+		return false, err
+	}
+	code := []string{"--", ".", ":(exclude)docs"}
+	changed, err := run(ctx, c.Dir, append([]string{"diff", "--name-only", base}, code...)...)
+	if err != nil || changed != "" {
+		return changed != "", err
+	}
+	untracked, err := run(ctx, c.Dir, append([]string{"ls-files", "--others", "--exclude-standard"}, code...)...)
+	return untracked != "", err
 }
 
 // Clean reports whether nothing is staged, modified or untracked, and git status can see every tracked file. Ignored
