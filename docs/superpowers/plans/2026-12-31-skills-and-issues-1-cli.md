@@ -1,6 +1,6 @@
 # The skills of a milestone are recorded on the laptop, in cadre_cli: implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task by task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 > **Tracked in Cadre as `skills-and-issues/1`.** REQUIRED SKILL: use `cadre:cadre` while implementing this plan. Its pull request's description has the line `Cadre: skills-and-issues/1`.
 
@@ -12,7 +12,7 @@
 
 **Spec:** [skills-and-issues-1.md](../specs/skills-and-issues-1.md). This plan starts from the one David approved on 29 December, in the cadre repo on `claude/youthful-pascal-rb5e15`. It keeps this repo's part alone, and changes what "Checked on 31 December" found wrong.
 
-**Size:** 10 code files, one pull request. It ships as v0.36.0, since v0.35.0 is out. cadre_marketplace's hooks come after, in their own pull request, with 0.36.0 as the lowest CLI version.
+**Size:** 12 code files, one pull request. It ships as v0.36.0, since v0.35.0 is out. cadre_marketplace's hooks come after, in their own pull request, with 0.36.0 as the lowest CLI version.
 
 ## Global constraints
 
@@ -33,7 +33,7 @@ With Claude Code 2.1.358, on this Mac and with a made-up plugin in a scratch con
 |---|---|
 | With a plugin installed for the user and for the project, the **first row in `installed_plugins.json` that applies** is loaded. The approved plan took the project's first: here it would have recorded cadre 0.45.0 while 0.53.2 ran | rows are read in file order |
 | A worktree with no row of its own loads the main checkout's row | that row is the fallback |
-| A plugin updates itself while a session runs, and the session keeps the old one. Claude Code marks what a process loaded: `<plugin>/<version>/.in_use/<pid>` | a folder marked by one of `cadre`'s parent processes wins over any row |
+| A plugin updates itself while a session runs, and the session keeps the old one. Claude Code marks what a process loaded: `<plugin>/<version>/.in_use/<pid>` | a folder marked by the session's process, `CLAUDE_PID`, wins over any row |
 | A skill's prefix is the `name` in the plugin's `plugin.json`, not the name it is installed under: `golang-backend-skills:go-implement` is `go-backend-skills@…` | the prefix is compared with the manifest's name, or the installed name when there is no manifest |
 | A manifest's `skills` can list folders, as `./skills/engineering/tdd` | those are looked in too |
 | A plugin of `anthropic-plugin-directory` is in no catalog on disk; its row has `directoryRepositoryKey`, `github.com/<owner>/<repo>#<folder>` | read for the repository |
@@ -72,7 +72,9 @@ With Claude Code 2.1.358, on this Mac and with a made-up plugin in a scratch con
 | `internal/hook/claude.go` (new) | reading Claude Code's hook JSON |
 | `internal/hook/skill.go` (new) | a skill's folder, fingerprint and origin, for plugins and committed skills |
 | `internal/hook/plugin.go` (new) | which installed plugin a prefix means, and its source |
-| `internal/cli/skills.go` (new) | `track`, `record`, `review` |
+| `internal/cli/skills.go` (new) | the dispatch, `track` |
+| `internal/cli/skills_record.go` (new) | `record` |
+| `internal/cli/skills_review.go` (new) | `review` |
 | `internal/cli/skills_report.go` (new) | `seen` |
 | `internal/cli/skills_check.go` (new) | `seen --check`, for the trial only, so increment 2 deletes one file |
 | `internal/cli/run.go`, `internal/cli/help_commands.go` | the command and its help |
@@ -102,10 +104,10 @@ type milestoneRef struct{ Organization, Slug string; Number int }
 func parseMilestoneRef(text string) (milestoneRef, bool) // "<organization>/<slug>/<n>"
 ```
 
-- [ ] **Git tests,** on real temporary repositories: `SetMilestone` then `Milestone` gives `colette/wish-reminders/3`, also from a linked worktree, on a branch named `a.b/c`, and after `git branch -m`; after `git branch -D` it is `""`. `DefaultBranch` for each of its three cases, and `""` with none.
-- [ ] `CodeChanged` is false on a new branch and with changes only under `docs/`; true for each of a commit, an unstaged edit, a staged edit and an untracked file outside `docs/`. An ignored file doesn't count, nor does a commit only on the default branch.
-- [ ] Implement. The key is `branch.<branch>.cadreMilestone`, in the repo's shared config. `CodeChanged` compares the merge base with `origin/<default>` to the working tree, `-- . ':(exclude)docs'` from the top level, then lists untracked files with the same paths.
-- [ ] **Command tests,** `cadre skills track wish-reminders/3` with the harness's server. Nothing is written on any failure:
+- [x] **Git tests,** on real temporary repositories: `SetMilestone` then `Milestone` gives `colette/wish-reminders/3`, also from a linked worktree, on a branch named `a.b/c`, and after `git branch -m`; after `git branch -D` it is `""`. `DefaultBranch` for each of its three cases, and `""` with none.
+- [x] `CodeChanged` is false on a new branch and with changes only under `docs/`; true for each of a commit, an unstaged edit, a staged edit and an untracked file outside `docs/`. An ignored file doesn't count, nor does a commit only on the default branch.
+- [x] Implement. The key is `branch.<branch>.cadreMilestone`, in the repo's shared config. `CodeChanged` compares the merge base with `origin/<default>` to the working tree, `-- . ':(exclude)docs'` from the top level, then lists untracked files with the same paths.
+- [x] **Command tests,** `cadre skills track wish-reminders/3` with the harness's server. Nothing is written on any failure:
 
   | Case | Exit | Text |
   |---|---|---|
@@ -119,8 +121,8 @@ func parseMilestoneRef(text string) (milestoneRef, bool) // "<organization>/<slu
   | `wish-reminders`, or nothing | 2 | the usage of `skills track` |
 
   With `--json`: `{"organization":"colette","project":"wish-reminders","milestone":3,"branch":"wish-reminders-3"}`. A repo matches a step when a name from `RepositoryNames` equals the step's `repo` or ends with `/` and it, whatever the case.
-- [ ] Implement `runSkills`, dispatched by `case "skills"` as `runPr` is. Help group `{"skills", "Record the skills a milestone's agents use"}`, a page and a README row for `track`.
-- [ ] Commit `feat: a branch can be tied to its milestone`.
+- [x] Implement `runSkills`, dispatched by `case "skills"` as `runPr` is. Help group `{"skills", "Record the skills a milestone's agents use"}`, a page and a README row for `track`.
+- [x] Commit `feat: a branch can be tied to its milestone`.
 
 ### Task 2: the folder of recorded files
 
@@ -167,13 +169,13 @@ type Rule struct {
 }
 func Dir(getenv func(string) string) (string, error) // "skills" beside config.json
 func Write(dir string, e Entry) error
-func Read(dir string) (entries []Entry, skipped int, err error) // oldest first
+func Read(ctx context.Context, dir string) (entries []Entry, skipped int, err error) // oldest first
 func Prune(dir string, before time.Time) error
 ```
 
-- [ ] **Tests:** the folder is 0700 and the file 0600; an entry reads back equal; 50 `Write` calls at once give 50 whole entries; a cut-off file and one with `"format": 2` are skipped and counted; a missing folder reads as no entry; `Prune` removes an entry one second older than the limit, keeps one at the limit, and leaves files it didn't write.
-- [ ] Implement, writing to a temporary file then renaming, as `config.Save` does. Names are `<UTC time in nanoseconds>-<random>.json`; `Prune` reads the time from the name.
-- [ ] Commit `feat: keep what an agent loaded in a local folder`.
+- [x] **Tests:** the folder is 0700 and the file 0600; an entry reads back equal; 50 `Write` calls at once give 50 whole entries; a cut-off file and one with `"format": 2` are skipped and counted; a missing folder reads as no entry; `Prune` removes an entry one second older than the limit, keeps one at the limit, and leaves files it didn't write.
+- [x] Implement, writing to a temporary file then renaming, as `config.Save` does. Names are `<UTC time in nanoseconds>-<random>.json`; `Prune` reads the time from the name.
+- [x] Commit `feat: keep what an agent loaded in a local folder`.
 
 ### Task 3: which skill, which version
 
@@ -193,17 +195,16 @@ type Finder struct {
 	ClaudeDir  string // CLAUDE_CONFIG_DIR, else ~/.claude
 	ProjectDir string // CLAUDE_PROJECT_DIR, else the checkout's top level
 	Checkout   git.Checkout
-	Processes  []int // the processes that started cadre
+	Process    string // CLAUDE_PID, the session's process
 }
-func Ancestors(ctx context.Context) []int // from ps; the direct parent alone when ps can't tell
 func (f Finder) Find(ctx context.Context, name string) (outbox.Skill, bool) // false: a personal or built-in skill
 // internal/git
 func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error) // "" when it has uncommitted changes
 ```
 
-- [ ] **Capture first.** Save a real `PostToolUse` input as a fixture, from the agent and from a subagent: in a scratch project, a hook that writes its stdin to a file, and one `claude -p` on Haiku. Paths and ids are replaced.
-- [ ] **Reader tests:** `PostToolUse` with `tool_name` `Skill` gives `tool_input.skill`, `cwd`, `session_id` and `tool_use_id`; `agent_id` makes it a subagent's. `UserPromptExpansion` gives `command_name` and `Typed`, only when `command_source` is `plugin` or `projectSettings`. False for another tool, `expansion_type` `mcp_prompt`, a `tool_response` with `success` false, bad JSON, and input over 1 MB.
-- [ ] **Which plugin,** with a made-up Claude folder, one test per row:
+- [x] **Capture first.** Save a real `PostToolUse` input as a fixture, from the agent and from a subagent: in a scratch project, a hook that writes its stdin to a file, and one `claude -p` on Haiku. Paths and ids are replaced.
+- [x] **Reader tests:** `PostToolUse` with `tool_name` `Skill` gives `tool_input.skill`, `cwd`, `session_id` and `tool_use_id`; `agent_id` makes it a subagent's. `UserPromptExpansion` gives `command_name` and `Typed`, only when `command_source` is `plugin` or `projectSettings`. False for another tool, `expansion_type` `mcp_prompt`, a `tool_response` with `success` false, bad JSON, and input over 1 MB.
+- [x] **Which plugin,** with a made-up Claude folder, one test per row:
 
   | Case | Gives |
   |---|---|
@@ -217,7 +218,7 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
   | the same name from two marketplaces, one marked in use | that one; with none marked, the name alone |
   | not installed | the name alone, and true |
 
-- [ ] **Its source,** `Commit` being the row's `gitCommitSha`:
+- [x] **Its source,** `Commit` being the row's `gitCommitSha`:
 
   | Source | Repository | Folder |
   |---|---|---|
@@ -231,10 +232,10 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
   | anything else | blank | blank |
 
   `<skill>` is under the folder the manifest's `skills` names, when it names one. A plugin's command, which has no skill folder, keeps the version and commit, with a blank fingerprint and folder.
-- [ ] **Committed tests:** `ash-framework` in `.claude/skills/`, tracked by git, returns true with the repo's address, the real folder and the last commit that touched it. The commit is blank when the folder has uncommitted changes. `apps/web:deploy` is looked for in `apps/web/.claude/skills/deploy`. An untracked skill, one that a same-named personal skill hides, and a bare name found nowhere (`dataviz`) return false.
-- [ ] **Fingerprint tests:** SHA-256 over the folder's regular files in path order, each as path, NUL, length, NUL, content. It changes with a file's text or name, not with its date. The linked folder and the real one match; a link inside the folder is skipped; over 20 MB it is blank. A `<skill>` or a manifest path that leaves its folder is never opened.
-- [ ] Implement.
-- [ ] Commit `feat: find the version and commit of a skill Claude Code loaded`.
+- [x] **Committed tests:** `ash-framework` in `.claude/skills/`, tracked by git, returns true with the repo's address, the real folder and the last commit that touched it. The commit is blank when the folder has uncommitted changes. `apps/web:deploy` is looked for in `apps/web/.claude/skills/deploy`. An untracked skill, one that a same-named personal skill hides, and a bare name found nowhere (`dataviz`) return false.
+- [x] **Fingerprint tests:** SHA-256 over the folder's regular files in path order, each as path, NUL, length, NUL, content. It changes with a file's text or name, not with its date. The linked folder and the real one match; a link inside the folder is skipped; over 20 MB it is blank. A `<skill>` or a manifest path that leaves its folder is never opened.
+- [x] Implement.
+- [x] Commit `feat: find the version and commit of a skill Claude Code loaded`.
 
 ### Task 4: `record` and `review`
 
@@ -242,9 +243,9 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
 
 **Files:** modify `internal/cli/skills.go`, `internal/cli/help_commands.go`, `README.md`; test `internal/cli/skills_test.go`, `internal/cli/help_test.go`.
 
-- [ ] **`cadre skills record --agent claude` tests,** hook JSON on stdin, each with exit 0 and both outputs empty: a load on a tracked branch writes one entry with every field, its branch being the one at the hook's `cwd`. No entry for an untracked branch, a config value that isn't `<organization>/<slug>/<n>`, a personal skill, bad JSON, another `--agent`, no `--agent`, or a folder that can't be written. `CodeBefore` is nil when there is no default branch. A load after `engineering-review:review-companion` in the same conversation has `AfterReview`; that load itself, and one in another conversation, don't. An entry over 90 days old is gone after the next one.
-- [ ] Implement. Git and the fingerprint share a 3 second limit; past it their fields stay blank and the entry is still written. `record` has a help page that says the hook runs it.
-- [ ] **`cadre skills review [<slug>/<n>] --file <path>` tests,** the file being:
+- [x] **`cadre skills record --agent claude` tests,** hook JSON on stdin, each with exit 0 and both outputs empty: a load on a tracked branch writes one entry with every field, its branch being the one at the hook's `cwd`. No entry for an untracked branch, a config value that isn't `<organization>/<slug>/<n>`, a personal skill, bad JSON, another `--agent`, no `--agent`, or a folder that can't be written. `CodeBefore` is nil when there is no default branch. A load after `engineering-review:review-companion` in the same conversation has `AfterReview`; that load itself, and one in another conversation, don't. An entry over 90 days old is gone after the next one.
+- [x] Implement. Git and the fingerprint share a 3 second limit; past it their fields stay blank and the entry is still written. `record` has a help page that says the hook runs it.
+- [x] **`cadre skills review [<slug>/<n>] --file <path>` tests,** the file being:
 
   ```json
   {"skills": [{"skill": "elixir-phoenix-conventions:elixir-phoenix-conventions", "verdict": "broken", "files": 6,
@@ -255,8 +256,8 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
   - One `reviewed` entry per skill, `Recorded the review of 3 skills on wish-reminders/3.`, exit 0; with some left out, a second line: `Left out dataviz: only a plugin's skill, or one committed in this repo, is recorded.`
   - Given a milestone, it checks it as `track` does; with none it uses the branch's, with no network call.
   - Exit 1 and no entry at all for: no milestone (`This branch isn't tracked. Run cadre skills track <slug>/<n> first, or name the milestone.`), a verdict not in the three, `broken` with no rule, a rule with another verdict, a negative `files`, the same skill twice, no skill, over 100 skills, a rule or its words over 200 characters. The message names the skill at fault.
-- [ ] Implement, sharing Task 1's milestone and repo check. Help page and README row for `review`.
-- [ ] Commit `feat: record the skills loaded, and what a review says of them`.
+- [x] Implement, sharing Task 1's milestone and repo check. Help page and README row for `review`.
+- [x] Commit `feat: record the skills loaded, and what a review says of them`.
 
 ### Task 5: `seen`
 
@@ -266,7 +267,7 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
 
 **Produces:** `func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error)` in `internal/git`, from the branch's reflog, zero when it has none. For the trial only.
 
-- [ ] **Test,** the whole output for one milestone, `cadre skills seen [<slug>/<n>]`, in this checkout's repo:
+- [x] **Test,** the whole output for one milestone, `cadre skills seen [<slug>/<n>]`, in this checkout's repo:
 
   ```
   wish-reminders/3 in api
@@ -286,13 +287,13 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
   ```
 
   Skills are in order of first load. Two fingerprints of one skill are two lines under its name. The newest verdict wins. A reviewed skill never loaded reads `Not seen loading`. Unknown timing reads `timing not known`, a blank version `version not known`.
-- [ ] **Tests:** nothing recorded gives `No skill recorded on wish-reminders/3 in api yet.`, exit 0; an untracked branch with no milestone given gives `review`'s line, exit 1; two organizations with the same milestone ask for `--org`; skipped files end the output with `2 files couldn't be read.`; `--json` prints that milestone's entries. The server is never called.
-- [ ] **`--check` tests,** with fixtures made from real transcript lines, their text removed: a call and its result, one that failed, one in `<session>/subagents/*.jsonl`, an `api-request-blob` copy, and a skill a person typed.
+- [x] **Tests:** nothing recorded gives `No skill recorded on wish-reminders/3 in api yet.`, exit 0; an untracked branch with no milestone given gives `review`'s line, exit 1; two organizations with the same milestone ask for `--org`; skipped files end the output with `2 files couldn't be read.`; `--json` prints that milestone's entries. The server is never called.
+- [x] **`--check` tests,** with fixtures made from real transcript lines, their text removed: a call and its result, one that failed, one in `<session>/subagents/*.jsonl`, an `api-request-blob` copy, and a skill a person typed.
   - Read: `<ClaudeDir>/projects/<name>/**/*.jsonl`, `<name>` starting with the main checkout's or this one's path, every character but letters and digits turned to `-`; files changed since the branch was made.
   - An `assistant` line counts when its `gitBranch` is the branch and its `cwd` is in the main checkout or this one. A call whose id is in no entry is listed under `The hooks missed:` with its time, unless its result is an error or its skill is personal or built in. A typed skill, which has no id, is compared by conversation and skill.
   - With none missed: `The hooks missed nothing.` It takes a branch, so it is refused with a milestone.
-- [ ] Implement, reading transcripts line by line and parsing only lines that hold the branch's name. The file starts with `// Trial only: remove with increment 2.`
-- [ ] Commit `feat: cadre skills seen prints a milestone's skills`.
+- [x] Implement, reading transcripts line by line and parsing only lines that hold the branch's name. The file starts with `// Trial only: remove with increment 2.`
+- [x] Commit `feat: cadre skills seen prints a milestone's skills`.
 
 cadre_cli has no page under `docs/` but specs and plans, so there is no docs task: the README and the help are in the tasks above.
 
@@ -300,12 +301,31 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 
 **Skills:** `engineering-review:review-companion`, `security-audit:security-audit`, `superpowers:verification-before-completion`, and those of every task.
 
-- [ ] By hand, with the built `cadre` in this worktree, whose branch is this milestone's: `track`, then `record` on the captured inputs, `review`, `seen` and `seen --check`, with `CADRE_CONFIG_DIR` in a scratch folder. `seen` shows cadre 0.53.2, not 0.45.0. Time `record` 20 times, under 200 ms each, and `seen --check` once.
-- [ ] Fetch, rebase on `origin/main`, every check.
-- [ ] The review companion on the whole branch, its passes by a reviewer who wrote none of it. Every finding is fixed, then only `git diff <last-reviewed-sha>..HEAD` is reviewed, its brief listing the earlier rulings, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
-- [ ] Break check, "Before the PR": `--stale --replay`, `--uncovered <base>`, a break per branch listed. A test or fix it commits gets another round.
+- [x] By hand, with the built `cadre` in this worktree, whose branch is this milestone's: `track`, then `record` on the captured inputs, `review`, `seen` and `seen --check`, with `CADRE_CONFIG_DIR` in a scratch folder. `seen` shows cadre 0.53.2, not 0.45.0. Time `record` 20 times, under 200 ms each, and `seen --check` once.
+- [x] Fetch, rebase on `origin/main`, every check.
+- [x] The review companion on the whole branch, its passes by a reviewer who wrote none of it. Every finding is fixed, then only `git diff <last-reviewed-sha>..HEAD` is reviewed, its brief listing the earlier rulings, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
+- [x] Break check, "Before the PR": `--stale --replay`, `--uncovered <base>`, a break per branch listed. A test or fix it commits gets another round.
 
 **Rounds:**
+
+- Round 1, 118ada8. A security reader: a cloned repository can hold a folder laid out as a bare one, and git ran the programs its config names when a skill loaded there. Now such a folder is refused, for every command. A reviewer new to the code: 1 critical, 7 important and 8 minor findings, reproduced. The critical one: the hook could leave git's index locked. Fixed but for three, ruled out below.
+- Round 2, a165eb0, the fixes alone: 2 important and 2 minor. A fix of round 1 made a merged branch without code read late; its timing is now not known. Fixed but for one, ruled out below.
+- Round 3, fa56ce3, the fixes alone: clean, but for one unlikely case, ruled out below.
+
+**Rulings,** each with what it costs if it is wrong:
+
+- `CLAUDE_PID` gives the session's process, not `ps`. Without it, the installed plugin's row tells.
+- Once a session has marked any plugin as in use, one without a mark is recorded by its name alone: the desktop app runs its own copies. A version can be missing, never false.
+- `__pycache__` and `.DS_Store` are left out of the fingerprint. A change in those alone isn't seen.
+- A link inside a skill's folder counts by where it goes. A linked `SKILL.md` leaves the fingerprint and the commit blank.
+- A review started on an untracked branch leaves no trace, as nothing is written there. A skill loaded later in that conversation, on a tracked branch, can read "in time".
+- An edit to a file marked skip-worktree or assume-unchanged doesn't make a skill late. A load after one reads "in time".
+- In a shallow clone, a committed skill's commit is the oldest one there. It holds the same text, but isn't the one that changed it.
+- Code merged by fast-forward reads "in time" when no skill was recorded while it was written.
+- Private skills in a folder between the one a session started in and the top of the repo aren't looked for. Such a name would be recorded.
+- `skills seen` deletes nothing. An entry over 90 days old stays until the next one is recorded.
+- `record` and `review` each have their own file: 12 code files, not 10. The README's limit went from 73 to 74 lines, for one row.
+- `track` wasn't run against the real Cadre from the built binary: Little Snitch holds unknown programs on this Mac. Its request is the one `cadre status` makes.
 
 ### Task 7: the pull request
 
