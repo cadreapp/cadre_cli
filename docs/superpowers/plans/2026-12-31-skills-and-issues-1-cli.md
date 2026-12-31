@@ -1,6 +1,6 @@
 # The skills of a milestone are recorded on the laptop, in cadre_cli: implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task by task. Steps use checkbox (`- [x]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 > **Tracked in Cadre as `skills-and-issues/1`.** REQUIRED SKILL: use `cadre:cadre` while implementing this plan. Its pull request's description has the line `Cadre: skills-and-issues/1`.
 
@@ -106,7 +106,7 @@ func parseMilestoneRef(text string) (milestoneRef, bool) // "<organization>/<slu
 
 - [x] **Git tests,** on real temporary repositories: `SetMilestone` then `Milestone` gives `colette/wish-reminders/3`, also from a linked worktree, on a branch named `a.b/c`, and after `git branch -m`; after `git branch -D` it is `""`. `DefaultBranch` for each of its three cases, and `""` with none.
 - [x] `CodeChanged` is false on a new branch and with changes only under `docs/`; true for each of a commit, an unstaged edit, a staged edit and an untracked file outside `docs/`. An ignored file doesn't count, nor does a commit only on the default branch.
-- [x] Implement. The key is `branch.<branch>.cadreMilestone`, in the repo's shared config. `CodeChanged` compares the merge base with `origin/<default>` to the working tree, `-- . ':(exclude)docs'` from the top level, then lists untracked files with the same paths.
+- [x] Implement. The key is `branch.<branch>.cadreMilestone`, in the repo's shared config. `CodeChanged` compares the merge base with `origin/<default>` to HEAD, `-- . ':(exclude)docs'` from the top level, then asks `git status` with the same paths. Neither takes the index.
 - [x] **Command tests,** `cadre skills track wish-reminders/3` with the harness's server. Nothing is written on any failure:
 
   | Case | Exit | Text |
@@ -233,7 +233,7 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
 
   `<skill>` is under the folder the manifest's `skills` names, when it names one. A plugin's command, which has no skill folder, keeps the version and commit, with a blank fingerprint and folder.
 - [x] **Committed tests:** `ash-framework` in `.claude/skills/`, tracked by git, returns true with the repo's address, the real folder and the last commit that touched it. The commit is blank when the folder has uncommitted changes. `apps/web:deploy` is looked for in `apps/web/.claude/skills/deploy`. An untracked skill, one that a same-named personal skill hides, and a bare name found nowhere (`dataviz`) return false.
-- [x] **Fingerprint tests:** SHA-256 over the folder's regular files in path order, each as path, NUL, length, NUL, content. It changes with a file's text or name, not with its date. The linked folder and the real one match; a link inside the folder is skipped; over 20 MB it is blank. A `<skill>` or a manifest path that leaves its folder is never opened.
+- [x] **Fingerprint tests:** SHA-256 over the folder's regular files in path order, each as path, NUL, length, NUL, content. It changes with a file's text or name, not with its date. The linked folder and the real one match; a link inside the folder counts by where it goes, and a linked `SKILL.md` leaves it blank; over 20 MB it is blank. A `<skill>` or a manifest path that leaves its folder is never opened.
 - [x] Implement.
 - [x] Commit `feat: find the version and commit of a skill Claude Code loaded`.
 
@@ -301,17 +301,19 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 
 **Skills:** `engineering-review:review-companion`, `security-audit:security-audit`, `superpowers:verification-before-completion`, and those of every task.
 
-- [x] By hand, with the built `cadre` in this worktree, whose branch is this milestone's: `track`, then `record` on the captured inputs, `review`, `seen` and `seen --check`, with `CADRE_CONFIG_DIR` in a scratch folder. `seen` shows cadre 0.53.2, not 0.45.0. Time `record` 20 times, under 200 ms each, and `seen --check` once.
+- [x] By hand, with the built `cadre` in this worktree, whose branch is this milestone's: `record` on the captured inputs, `review`, `seen` and `seen --check`, with `CADRE_CONFIG_DIR` in a scratch folder. `seen` shows cadre 0.53.2, not 0.45.0. Time `record` 20 times, under 200 ms each, and `seen --check` once.
+- [ ] `track` by hand, against the real Cadre: not done, as a program built here can't reach the network on this Mac.
 - [x] Fetch, rebase on `origin/main`, every check.
-- [x] The review companion on the whole branch, its passes by a reviewer who wrote none of it. Every finding is fixed, then only `git diff <last-reviewed-sha>..HEAD` is reviewed, its brief listing the earlier rulings, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
-- [x] Break check, "Before the PR": `--stale --replay`, `--uncovered <base>`, a break per branch listed. A test or fix it commits gets another round.
+- [x] A review of the whole branch, by a reviewer who wrote none of it, with the review companion's checklist and its security layer. The companion itself ran only after the pull request was opened: see the rounds. Every finding is fixed, then only `git diff <last-reviewed-sha>..HEAD` is reviewed, its brief listing the earlier rulings, until a round is clean. Each round writes here the commit it reviewed up to and its rulings.
+- [x] Break check, "Before the PR": `--uncovered <base>`, a break per branch listed. Stale proofs were made again from the breaks files, in copies of the tree, in place of `--stale --replay`. A test or fix it commits gets another round.
 
 **Rounds:**
 
 - Round 1, 118ada8. A security reader: a cloned repository can hold a folder laid out as a bare one, and git ran the programs its config names when a skill loaded there. Now such a folder is refused, for every command. A reviewer new to the code: 1 critical, 7 important and 8 minor findings, reproduced. The critical one: the hook could leave git's index locked. Fixed but for three, ruled out below.
 - Round 2, a165eb0, the fixes alone: 2 important and 2 minor. A fix of round 1 made a merged branch without code read late; its timing is now not known. Fixed but for one, ruled out below.
 - Round 3, fa56ce3, the fixes alone: clean, but for one unlikely case, ruled out below.
-- The break check on the final code: 345 breaks, 345 caught. It dropped four checks that did nothing, and filled the gaps in the tests.
+- The review companion, d4ce685, on [the pull request](https://github.com/cadreapp/cadre_cli/pull/51#issuecomment-8261382789), its passes by the session that wrote the code: 5 important, 3 minor and a question. A milestone started again under the same branch name read late from its first skill. All fixed but the question, F-09, which is David's to answer.
+- The break check before the pull request: 345 breaks, 345 caught. It dropped four checks that did nothing, and filled the gaps in the tests.
 
 **Rulings,** each with what it costs if it is wrong:
 
