@@ -1,0 +1,243 @@
+package cli
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/cadreapp/cadre_cli/internal/outbox"
+)
+
+// runSkillsSeen is `cadre skills seen [<project>/<n>] [--check]`. It reads what is recorded on this computer: it asks
+// Cadre nothing and needs no login.
+func runSkillsSeen(env Env, asJSON bool, org string, args []string) int {
+	args, check := splitBoolFlag(args, "--check")
+	// The hooks are checked on a branch, and what they missed is no entry.
+	if len(args) > 1 || check && (asJSON || len(args) > 0) {
+		return usageError(env, "skills seen")
+	}
+	var slug string
+	var number int
+	if len(args) == 1 {
+		var ok bool
+		if slug, number, ok = parseSpecRef(args[0]); !ok {
+			return usageError(env, "skills seen")
+		}
+	}
+
+	ctx := context.Background()
+	checkout, names, err := checkoutWithOrigin(ctx)
+	if err != nil {
+		return failCheckout(env, "skills seen", err)
+	}
+	dir, err := outbox.Dir(env.Getenv)
+	if err != nil {
+		return fail(env, err)
+	}
+	all, skipped, err := outbox.Read(dir)
+	if err != nil {
+		return fail(env, err)
+	}
+	repo := repoName(names)
+	inRepo := slices.DeleteFunc(slices.Clone(all), func(e outbox.Entry) bool { return e.Repo != repo })
+
+	branch, milestone, tracked := "", milestoneRef{"", slug, number}, true
+	if slug == "" {
+		branch, milestone, tracked = trackedMilestone(ctx, checkout)
+	} else if milestone.Organization, err = organizationOf(env, org, milestone, inRepo); err != nil {
+		return failPick(env, err)
+	}
+	if !tracked {
+		return branchNotTracked(env)
+	}
+	entries := slices.DeleteFunc(inRepo, func(e outbox.Entry) bool { return milestoneOf(e) != milestone })
+	if asJSON {
+		return printEntries(env, entries, skipped)
+	}
+
+	fmt.Fprint(env.Stdout, seenText(milestone, repo, entries))
+	if check {
+		missed, err := missedLoads(ctx, skillFinder(env, checkout), claudeDir(env), branch, all)
+		if err != nil {
+			return fail(env, err)
+		}
+		fmt.Fprint(env.Stdout, "\n"+missedText(missed))
+	}
+	if skipped > 0 {
+		fmt.Fprint(env.Stdout, "\n"+unreadFiles(skipped)+"\n")
+	}
+	return 0
+}
+
+// printEntries prints entries as JSON, and on stderr how many files were skipped.
+func printEntries(env Env, entries []outbox.Entry, skipped int) int {
+	if skipped > 0 {
+		fmt.Fprintln(env.Stderr, unreadFiles(skipped))
+	}
+	return printJSON(&session{env: env}, append([]outbox.Entry{}, entries...)) // none is [], not null
+}
+
+func milestoneOf(e outbox.Entry) milestoneRef {
+	return milestoneRef{e.Organization, e.Project, e.Milestone}
+}
+
+// organizationOf is the organization whose milestone is asked for: the one --org or CADRE_ORG names, else the only one
+// that entries hold such a milestone of, or "" when none does.
+func organizationOf(env Env, org string, milestone milestoneRef, entries []outbox.Entry) (string, error) {
+	named, _, err := namedOrganization(env, org)
+	if err != nil || named != "" {
+		return named, err
+	}
+	var organizations []string
+	for _, e := range entries {
+		if milestoneOf(e).short() == milestone.short() && !slices.Contains(organizations, e.Organization) {
+			organizations = append(organizations, e.Organization)
+		}
+	}
+	switch len(organizations) {
+	case 0:
+		return "", nil
+	case 1:
+		return organizations[0], nil
+	}
+	slices.Sort(organizations)
+	return "", &pickError{line: fmt.Sprintf("%s is recorded for %s. Add --org <slug> to say which organization.", milestone.short(), printableList(organizations))}
+}
+
+func unreadFiles(count int) string {
+	if count == 1 {
+		return "1 file couldn't be read."
+	}
+	return fmt.Sprintf("%d files couldn't be read.", count)
+}
+
+// seenSkill is what was recorded of one skill: the first load of each of its versions, the oldest first, and the newest
+// verdict, nil when no review gave one.
+type seenSkill struct {
+	name, marketplace string
+	firstLoads        []outbox.Entry
+	verdict           *outbox.Entry
+}
+
+// seenText is the skills recorded on the milestone in the repo, in the order they came.
+func seenText(milestone milestoneRef, repo string, entries []outbox.Entry) string {
+	if len(entries) == 0 {
+		return fmt.Sprintf("No skill recorded on %s in %s yet.\n", milestone.short(), printable(repo))
+	}
+	skills := seenSkills(entries)
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s in %s\n\n", milestone.short(), printable(repo))
+	for _, skill := range skills {
+		b.WriteString(printable(skill.name))
+		// Two marketplaces can each have a plugin of that name.
+		if skill.marketplace != "" && slices.ContainsFunc(skills, func(s *seenSkill) bool { return s.name == skill.name && s != skill }) {
+			fmt.Fprintf(&b, " (%s)", printable(skill.marketplace))
+		}
+		b.WriteString("\n")
+		for _, load := range skill.firstLoads {
+			fmt.Fprintf(&b, "  %s, first loaded %s by %s, %s\n", versionText(load.Skill), clock(load.At), loadedBy(load), timing(load))
+		}
+		if len(skill.firstLoads) == 0 {
+			b.WriteString("  Not seen loading\n")
+		}
+		b.WriteString(verdictText(skill.verdict))
+	}
+	return b.String()
+}
+
+// seenSkills groups entries, which are the oldest first, by skill. A plugin's skill is one skill per marketplace.
+func seenSkills(entries []outbox.Entry) []*seenSkill {
+	var skills []*seenSkill
+	for _, e := range entries {
+		i := slices.IndexFunc(skills, func(s *seenSkill) bool { return s.name == e.Skill.Name && s.marketplace == e.Skill.Marketplace })
+		if i < 0 {
+			i = len(skills)
+			skills = append(skills, &seenSkill{name: e.Skill.Name, marketplace: e.Skill.Marketplace})
+		}
+		skill := skills[i]
+		switch {
+		case e.Kind == outbox.Reviewed:
+			skill.verdict = &e
+		case !slices.ContainsFunc(skill.firstLoads, func(first outbox.Entry) bool { return sameVersion(first.Skill, e.Skill) }):
+			skill.firstLoads = append(skill.firstLoads, e)
+		}
+	}
+	return skills
+}
+
+// sameVersion is whether a and b are one text of a skill. Without both fingerprints, the plugin's version tells.
+func sameVersion(a, b outbox.Skill) bool {
+	if a.Fingerprint != "" && b.Fingerprint != "" {
+		return a.Fingerprint == b.Fingerprint
+	}
+	return a.Fingerprint == b.Fingerprint && a.Version == b.Version
+}
+
+// versionText is a plugin's version or the word committed, and the commit it came from.
+func versionText(skill outbox.Skill) string {
+	version := cmp.Or(printable(skill.Version), "version not known")
+	if skill.Marketplace == "" && skill.Folder != "" {
+		version = "committed"
+		if skill.Commit == "" {
+			return version + ", with changes since"
+		}
+	}
+	if skill.Commit == "" {
+		return version
+	}
+	commit := printable(skill.Commit)
+	return version + " at " + commit[:min(7, len(commit))]
+}
+
+// clock is a moment in this computer's zone.
+func clock(at time.Time) string { return at.Local().Format("Jan 2 15:04") }
+
+func loadedBy(load outbox.Entry) string {
+	switch {
+	case load.Typed:
+		return "you"
+	case load.Subagent:
+		return "a subagent"
+	}
+	return "the agent"
+}
+
+// timing is whether the skill loaded before the branch had code. After a review started, it never counts as in time.
+func timing(load outbox.Entry) string {
+	switch {
+	case load.AfterReview:
+		return "after a review started"
+	case load.CodeBefore == nil:
+		return "timing not known"
+	case *load.CodeBefore:
+		return "late"
+	}
+	return "in time"
+}
+
+// verdictText is what the review says of the skill, a line per rule broken.
+func verdictText(review *outbox.Entry) string {
+	if review == nil {
+		return "  Not reviewed yet\n"
+	}
+	switch review.Verdict {
+	case outbox.Broken:
+		var b strings.Builder
+		for _, rule := range review.Rules {
+			fmt.Fprintf(&b, "  The review says rule %s was broken: %s\n", printable(rule.Rule), printable(rule.About))
+		}
+		return b.String()
+	case outbox.Nothing:
+		return "  The review says it had nothing to apply to\n"
+	}
+	switch review.Files {
+	case 0:
+		return "  The review says it was followed\n"
+	case 1:
+		return "  The review says it was followed, in 1 file\n"
+	}
+	return fmt.Sprintf("  The review says it was followed, in %d files\n", review.Files)
+}

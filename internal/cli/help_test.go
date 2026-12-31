@@ -37,6 +37,7 @@ const (
 	usageVercelTeamAdd    = "Usage: cadre vercel team add <team>\nRun cadre help vercel team add for details.\n"
 	usageVercelTeamRemove = "Usage: cadre vercel team remove <team>\nRun cadre help vercel team remove for details.\n"
 	usageSkillsTrack      = "Usage: cadre skills track <project>/<n>\nRun cadre help skills track for details.\n"
+	usageSkillsSeen       = "Usage: cadre skills seen [<project>/<n>]\n       cadre skills seen --check\nRun cadre help skills seen for details.\n"
 	usageSkillsReview     = "Usage: cadre skills review [<project>/<n>] --file <path>\nRun cadre help skills review for details.\n"
 	usageLink             = "Usage: cadre link\nRun cadre help link for details.\n"
 	usageUpgrade          = "Usage: cadre upgrade\nRun cadre help upgrade for details.\n"
@@ -47,7 +48,7 @@ var (
 	everyCommand = []string{
 		"login", "whoami", "orgs", "logout", "status",
 		"project create", "project pull", "project update", "project archive", "project unarchive", "project claim",
-		"spec pull", "spec push", "pr link", "skills track", "skills review", "skills record", "repo set", "repo token", "repo unset", "repo rename", "repo show",
+		"spec pull", "spec push", "pr link", "skills track", "skills seen", "skills review", "skills record", "repo set", "repo token", "repo unset", "repo rename", "repo show",
 		"fly org add", "fly org remove", "vercel team add", "vercel team remove",
 		"app-store key add", "app-store key remove", "google-play account add", "google-play account remove", "link", "deploy", "upgrade", "version", "help",
 	}
@@ -55,7 +56,7 @@ var (
 		"project":             {"create", "pull", "update", "archive", "unarchive", "claim"},
 		"spec":                {"pull", "push"},
 		"pr":                  {"link"},
-		"skills":              {"track", "review", "record"},
+		"skills":              {"track", "seen", "review", "record"},
 		"repo":                {"set", "token", "unset", "rename", "show"},
 		"fly":                 {"org add", "org remove"},
 		"fly org":             {"add", "remove"},
@@ -509,6 +510,10 @@ func TestWrongArgumentsPrintThatCommandsUsage(t *testing.T) {
 		{[]string{"skills", "track", "wish-reminders"}, usageSkillsTrack},
 		{[]string{"skills", "track", "wish-reminders/0"}, usageSkillsTrack},
 		{[]string{"skills", "track", "wish-reminders/3", "extra"}, usageSkillsTrack},
+		{[]string{"skills", "seen", "wish-reminders/3", "extra"}, usageSkillsSeen},
+		{[]string{"skills", "seen", "wish-reminders/3", "--check"}, usageSkillsSeen},
+		{[]string{"skills", "seen", "--check", "--json"}, usageSkillsSeen},
+		{[]string{"skills", "seen", "wish-reminders"}, usageSkillsSeen},
 		{[]string{"skills", "review"}, usageSkillsReview},
 		{[]string{"skills", "review", "wish-reminders/3"}, usageSkillsReview},
 		{[]string{"skills", "review", "--file"}, usageSkillsReview},
@@ -836,6 +841,23 @@ func TestPrLinkHelpNamesEveryHost(t *testing.T) {
 		if !strings.Contains(said, want) {
 			t.Errorf("the help of pr link doesn't say %q", want)
 		}
+	}
+}
+
+func TestSkillsSeenIsDocumentedInStep(t *testing.T) {
+	srv, _ := helpServer(t)
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := squashed(helpFor(t, srv, "help", "skills", "seen"))
+	for _, want := range []string{"in time", "outside docs", "late", "review had started", "this computer alone", "the hooks missed"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the help doesn't say %q", want)
+		}
+	}
+	if !strings.Contains(string(readme), "`cadre skills seen [<project>/<n>]`") {
+		t.Error("the README doesn't name cadre skills seen")
 	}
 }
 

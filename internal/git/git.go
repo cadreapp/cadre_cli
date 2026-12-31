@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // ErrNotACheckout means the working directory is outside a checkout, or the checkout has no origin.
@@ -120,6 +122,19 @@ func (c Checkout) Milestone(ctx context.Context, branch string) (string, error) 
 func (c Checkout) SetMilestone(ctx context.Context, branch, milestone string) error {
 	_, err := run(ctx, c.Dir, "config", "--local", milestoneKey(branch), milestone)
 	return err
+}
+
+// BranchCreated is when the branch was made in this repository, by its reflog, or the zero time when it has none left.
+// Trial only: remove with increment 2.
+func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error) {
+	out, err := run(ctx, c.Dir, "reflog", "show", "--date=unix", "--format=%gd", "refs/heads/"+branch, "--")
+	if err != nil || out == "" {
+		return time.Time{}, err
+	}
+	// The oldest line is the last, and reads <branch>@{<seconds>}.
+	oldest := out[strings.LastIndex(out, "@{")+2:]
+	seconds, err := strconv.ParseInt(strings.TrimSuffix(oldest, "}"), 10, 64)
+	return time.Unix(seconds, 0), err
 }
 
 // DefaultBranch is origin's default branch as of the last fetch: the one origin/HEAD points at, else main, else

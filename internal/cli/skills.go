@@ -23,14 +23,16 @@ func (m milestoneRef) String() string { return m.Organization + "/" + m.short() 
 // short is <slug>/<n>, as people write it.
 func (m milestoneRef) short() string { return fmt.Sprintf("%s/%d", m.Slug, m.Number) }
 
-// runSkills dispatches `skills track <project>/<n>`, `skills review [<project>/<n>] --file <path>` and `skills record
-// --agent claude`.
+// runSkills dispatches `skills track <project>/<n>`, `skills seen [<project>/<n>] [--check]`, `skills review
+// [<project>/<n>] --file <path>` and `skills record --agent claude`.
 func runSkills(env Env, asJSON bool, org string, args []string) int {
 	switch {
 	case len(args) == 0:
 		return showHelp(env, []string{"skills"})
 	case args[0] == "track":
 		return runSkillsTrack(env, asJSON, org, args[1:])
+	case args[0] == "seen":
+		return runSkillsSeen(env, asJSON, org, args[1:])
 	case args[0] == "review":
 		return runSkillsReview(env, asJSON, org, args[1:])
 	case args[0] == "record":

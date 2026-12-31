@@ -261,6 +261,24 @@ refuses on the default branch, or when no branch is checked out.`,
 				examples: []string{"cadre skills track wish-reminders/2"},
 			},
 			{
+				name:    "skills seen",
+				summary: "Show the skills recorded on a milestone",
+				forms:   []string{"[<project>/<n>]", "--check"},
+				about: `Prints the skills recorded on the current branch's milestone, or on the one you
+name, in this checkout's repo: when each first loaded, in which version and from
+which commit, and what the reviews said. It reads this computer alone, so it
+shows neither a teammate's skills nor a cloud session's.
+
+A skill came in time when it loaded before the branch had any change outside
+docs, and late after that. What loaded once a review had started in the same
+conversation says so instead.`,
+				flags: []helpRow{
+					{"--check", "Also list the skills the hooks missed on this branch"},
+					{"--json", "Print what was recorded as JSON"},
+				},
+				examples: []string{"cadre skills seen", "cadre skills seen wish-reminders/2"},
+			},
+			{
 				name:    "skills review",
 				summary: "Record what a review says of each skill",
 				forms:   []string{"[<project>/<n>] --file <path>"},

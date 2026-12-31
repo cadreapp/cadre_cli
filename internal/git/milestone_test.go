@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/cadreapp/cadre_cli/internal/git"
 )
@@ -185,6 +186,30 @@ func TestLastCommit(t *testing.T) {
 	}
 	if got, err := (git.Checkout{Dir: outside(t)}).LastCommit(context.Background(), "skills"); err == nil {
 		t.Errorf("outside a checkout: %q with no error, want git's", got)
+	}
+}
+
+func TestBranchCreated(t *testing.T) {
+	dir := repo(t)
+	t.Setenv("GIT_COMMITTER_DATE", "2026-12-29T13:00:00Z")
+	run(t, dir, "switch", "-c", "a.b/c")
+	t.Setenv("GIT_COMMITTER_DATE", "2026-12-30T13:00:00Z")
+	commit(t, dir, "later.txt")
+	run(t, dir, "branch", "-m", "renamed")
+	c := openAt(t, dir)
+
+	want := time.Date(2026, 12, 29, 13, 0, 0, 0, time.UTC)
+	if got, err := c.BranchCreated(context.Background(), "renamed"); err != nil || !got.Equal(want) {
+		t.Errorf("BranchCreated = %v, %v, want %v", got, err, want)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, ".git", "logs")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.BranchCreated(context.Background(), "renamed"); err != nil || !got.IsZero() {
+		t.Errorf("with no reflog: %v, %v, want none", got, err)
+	}
+	if got, err := c.BranchCreated(context.Background(), "missing"); err == nil {
+		t.Errorf("a branch that isn't there: %v with no error, want git's", got)
 	}
 }
 
