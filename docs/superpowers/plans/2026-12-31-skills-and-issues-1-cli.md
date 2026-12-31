@@ -311,6 +311,7 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 1, 118ada8. A security reader: a cloned repository can hold a folder laid out as a bare one, and git ran the programs its config names when a skill loaded there. Now such a folder is refused, for every command. A reviewer new to the code: 1 critical, 7 important and 8 minor findings, reproduced. The critical one: the hook could leave git's index locked. Fixed but for three, ruled out below.
 - Round 2, a165eb0, the fixes alone: 2 important and 2 minor. A fix of round 1 made a merged branch without code read late; its timing is now not known. Fixed but for one, ruled out below.
 - Round 3, fa56ce3, the fixes alone: clean, but for one unlikely case, ruled out below.
+- The break check on the final code: 345 breaks, 345 caught. It dropped four checks that did nothing, and filled the gaps in the tests.
 
 **Rulings,** each with what it costs if it is wrong:
 
