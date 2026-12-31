@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -336,6 +337,47 @@ func TestBranchCreated(t *testing.T) {
 	}
 	if got, err := c.BranchCreated(context.Background(), "missing"); err == nil {
 		t.Errorf("a branch that isn't there: %v with no error, want git's", got)
+	}
+}
+
+// With log.showSignature on, git log writes who signed each commit among its answers.
+func TestSignaturesStayOutOfTheAnswers(t *testing.T) {
+	dir := repo(t)
+	key := filepath.Join(t.TempDir(), "key")
+	if out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "signer@example.com", "-f", key).CombinedOutput(); err != nil {
+		t.Fatalf("ssh-keygen: %v\n%s", err, out)
+	}
+	public, err := os.ReadFile(key + ".pub")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signers := filepath.Join(filepath.Dir(key), "signers")
+	write(t, signers, "signer@example.com "+string(public))
+	for name, value := range map[string]string{
+		"gpg.format": "ssh", "user.signingkey": key + ".pub", "commit.gpgsign": "true", "log.showSignature": "true",
+		"gpg.ssh.allowedSignersFile": signers,
+	} {
+		run(t, dir, "config", name, value)
+	}
+	t.Setenv("GIT_COMMITTER_DATE", "2026-12-29T13:00:00Z")
+	commitIn(t, dir, "skills/a/SKILL.md")
+	run(t, dir, "switch", "-c", "feature")
+	c := openAt(t, dir)
+
+	if got, err := c.LastCommit(context.Background(), "skills/a"); err != nil || got != run(t, dir, "rev-parse", "HEAD") {
+		t.Errorf("LastCommit = %q, %v, want the commit alone", got, err)
+	}
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	if got, err := c.BranchCreated(context.Background(), "feature"); err != nil || !got.Equal(time.Date(2026, 12, 29, 13, 0, 0, 0, time.UTC)) {
+		t.Errorf("BranchCreated = %v, %v", got, err)
+	}
+	calls, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(calls), "ssh-keygen") {
+		t.Errorf("git checked signatures, which takes time for each line of the reflog:\n%s", calls)
 	}
 }
 

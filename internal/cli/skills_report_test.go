@@ -228,7 +228,8 @@ func TestSkillsSeenAsJSON(t *testing.T) {
 	if want := r.entries()[:1]; !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
 	}
-	// Only one organization has the milestone, so nobody is asked which.
+	// Only one organization has the milestone in this repo, so nobody is asked which.
+	r.seen("14:02", ash, func(e *outbox.Entry) { e.Milestone, e.Organization, e.Repo = 4, "northwind", "web" })
 	if code := r.run("skills", "seen", "wish-reminders/4"); code != 0 || !strings.Contains(r.out.String(), "ash-framework") {
 		t.Errorf("milestone 4: code = %d, stdout %q, stderr %q", code, r.out, r.errb)
 	}

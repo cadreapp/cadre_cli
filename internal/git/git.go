@@ -156,7 +156,7 @@ func (c Checkout) SetMilestone(ctx context.Context, branch, milestone string) er
 
 // BranchCreated is when the branch was made in this repository, by its reflog, or the zero time when it has none left.
 func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error) {
-	out, err := run(ctx, c.Dir, "reflog", "show", "--date=unix", "--format=%gd", "refs/heads/"+branch, "--")
+	out, err := run(ctx, c.Dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%gd", "refs/heads/"+branch, "--")
 	if err != nil || out == "" {
 		return time.Time{}, err
 	}
@@ -290,7 +290,7 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
 	if err != nil || changes != "" {
 		return "", err
 	}
-	return runUnattended(ctx, c.Dir, "log", "-1", "--format=%H", "--", path)
+	return runUnattended(ctx, c.Dir, "rev-list", "-1", "HEAD", "--", path)
 }
 
 // Fetch updates origin/main and nothing else. Naming the ref makes a main deleted on origin an error instead of a stale
