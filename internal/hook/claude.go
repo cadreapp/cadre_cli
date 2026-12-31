@@ -41,7 +41,7 @@ type claudeInput struct {
 }
 
 // Claude reads the input of a Claude Code hook. It is false when the input isn't a skill that loaded, is one that a
-// person has for themselves alone, or can't be read.
+// person has for themselves alone, doesn't say in which folder, or can't be read.
 func Claude(input io.Reader) (Load, bool) {
 	text, err := io.ReadAll(io.LimitReader(input, maxInput))
 	if err != nil {
@@ -64,7 +64,7 @@ func Claude(input io.Reader) (Load, bool) {
 		}
 		load.Name, load.Typed = in.Command, true
 	}
-	if load.Name == "" {
+	if load.Name == "" || load.Dir == "" {
 		return Load{}, false
 	}
 	return load, true

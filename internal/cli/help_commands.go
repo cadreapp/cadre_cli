@@ -260,6 +260,42 @@ refuses on the default branch, or when no branch is checked out.`,
 				flags:    []helpRow{{"--json", "Print the milestone and the branch as JSON"}},
 				examples: []string{"cadre skills track wish-reminders/2"},
 			},
+			{
+				name:    "skills review",
+				summary: "Record what a review says of each skill",
+				forms:   []string{"[<project>/<n>] --file <path>"},
+				about: `Keeps a review's verdict on each skill, on this computer: it is never sent. The
+review-companion skill runs it when its review ends. Without <project>/<n>, the
+review is of the current branch, tracked with cadre skills track. For a pull
+request, name the milestone of its Cadre: <project>/<n> line.
+
+<path> is a JSON file with an entry per skill:
+
+  {"skills": [{"skill": "acme:api-rules", "verdict": "broken", "files": 6,
+    "rules": [{"rule": "#21", "about": "Return what a call answers"}]}]}
+
+"verdict" is followed, broken, or nothing to apply it to. "files" is how many
+files the skill was checked against. "rules" is for a broken skill alone: each
+rule's number, or its heading, and a few words. A skill that is neither a
+plugin's nor committed in the repo is left out.`,
+				flags: []helpRow{
+					{"--file <path>", "The file that holds the review"},
+					{"--json", "Print the skills recorded and left out as JSON"},
+				},
+				examples: []string{"cadre skills review --file review.json", "cadre skills review wish-reminders/2 --file review.json"},
+			},
+			{
+				name:    "skills record",
+				summary: "Record a loaded skill, for Claude Code's hooks",
+				forms:   []string{"--agent claude"},
+				about: `The cadre plugin runs it as a hook when a skill loads, with what Claude Code
+gives a hook on stdin. On a branch tracked with cadre skills track, it writes
+down the skill, its version and the time, on this computer, for 90 days: it is
+never sent. A personal skill is not recorded, nor is anything you typed. So that
+it can't get in the way, it prints nothing and exits 0 whatever happens.`,
+				flags:    []helpRow{{"--agent <name>", "The agent whose hook runs it: claude"}},
+				examples: []string{"cadre skills record --agent claude < hook.json"},
+			},
 		},
 	},
 	{

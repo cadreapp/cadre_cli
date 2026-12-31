@@ -62,6 +62,7 @@ func TestClaudeRefusesWhatIsNoLoad(t *testing.T) {
 		"another event":             strings.Replace(agent, `"PostToolUse"`, `"PreToolUse"`, 1),
 		"a load that failed":        strings.Replace(agent, `"success": true`, `"success": false`, 1),
 		"no skill named":            strings.Replace(agent, `"skill": "cadre:cadre"`, `"skill": ""`, 1),
+		"no folder":                 strings.Replace(agent, `"cwd": "/home/ada/api"`, `"cwd": ""`, 1),
 		"a personal skill typed":    strings.Replace(typed, `"plugin"`, `"userSettings"`, 1),
 		"a prompt of an MCP server": strings.Replace(typed, `"slash_command"`, `"mcp_prompt"`, 1),
 		"no command named":          strings.Replace(typed, `"command_name": "cadre:cadre"`, `"command_name": ""`, 1),

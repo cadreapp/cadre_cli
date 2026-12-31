@@ -37,6 +37,7 @@ const (
 	usageVercelTeamAdd    = "Usage: cadre vercel team add <team>\nRun cadre help vercel team add for details.\n"
 	usageVercelTeamRemove = "Usage: cadre vercel team remove <team>\nRun cadre help vercel team remove for details.\n"
 	usageSkillsTrack      = "Usage: cadre skills track <project>/<n>\nRun cadre help skills track for details.\n"
+	usageSkillsReview     = "Usage: cadre skills review [<project>/<n>] --file <path>\nRun cadre help skills review for details.\n"
 	usageLink             = "Usage: cadre link\nRun cadre help link for details.\n"
 	usageUpgrade          = "Usage: cadre upgrade\nRun cadre help upgrade for details.\n"
 )
@@ -46,7 +47,7 @@ var (
 	everyCommand = []string{
 		"login", "whoami", "orgs", "logout", "status",
 		"project create", "project pull", "project update", "project archive", "project unarchive", "project claim",
-		"spec pull", "spec push", "pr link", "skills track", "repo set", "repo token", "repo unset", "repo rename", "repo show",
+		"spec pull", "spec push", "pr link", "skills track", "skills review", "skills record", "repo set", "repo token", "repo unset", "repo rename", "repo show",
 		"fly org add", "fly org remove", "vercel team add", "vercel team remove",
 		"app-store key add", "app-store key remove", "google-play account add", "google-play account remove", "link", "deploy", "upgrade", "version", "help",
 	}
@@ -54,7 +55,7 @@ var (
 		"project":             {"create", "pull", "update", "archive", "unarchive", "claim"},
 		"spec":                {"pull", "push"},
 		"pr":                  {"link"},
-		"skills":              {"track"},
+		"skills":              {"track", "review", "record"},
 		"repo":                {"set", "token", "unset", "rename", "show"},
 		"fly":                 {"org add", "org remove"},
 		"fly org":             {"add", "remove"},
@@ -508,6 +509,11 @@ func TestWrongArgumentsPrintThatCommandsUsage(t *testing.T) {
 		{[]string{"skills", "track", "wish-reminders"}, usageSkillsTrack},
 		{[]string{"skills", "track", "wish-reminders/0"}, usageSkillsTrack},
 		{[]string{"skills", "track", "wish-reminders/3", "extra"}, usageSkillsTrack},
+		{[]string{"skills", "review"}, usageSkillsReview},
+		{[]string{"skills", "review", "wish-reminders/3"}, usageSkillsReview},
+		{[]string{"skills", "review", "--file"}, usageSkillsReview},
+		{[]string{"skills", "review", "wish-reminders", "--file", "review.json"}, usageSkillsReview},
+		{[]string{"skills", "review", "wish-reminders/3", "extra", "--file", "review.json"}, usageSkillsReview},
 		{[]string{"repo", "set"}, usageRepoSet},
 		{[]string{"repo", "unset"}, usageRepoUnset},
 		{[]string{"repo", "rename", "colette-api", "linear"}, usageRepoRename},
@@ -829,6 +835,22 @@ func TestPrLinkHelpNamesEveryHost(t *testing.T) {
 	} {
 		if !strings.Contains(said, want) {
 			t.Errorf("the help of pr link doesn't say %q", want)
+		}
+	}
+}
+
+func TestSkillsReviewIsDocumentedInStep(t *testing.T) {
+	srv, _ := helpServer(t)
+	page := squashed(helpFor(t, srv, "help", "skills", "review"))
+	for _, want := range []string{"followed", "broken", "nothing to apply it to", `"rule"`, `"about"`, `"files"`, "Cadre: <project>/<n>", "never sent"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the help doesn't say %q", want)
+		}
+	}
+	record := squashed(helpFor(t, srv, "help", "skills", "record"))
+	for _, want := range []string{"hook", "prints nothing", "exits 0", "90 days", "never sent", "personal"} {
+		if !strings.Contains(record, want) {
+			t.Errorf("the help of skills record doesn't say %q", want)
 		}
 	}
 }

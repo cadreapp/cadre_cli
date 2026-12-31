@@ -23,13 +23,18 @@ func (m milestoneRef) String() string { return m.Organization + "/" + m.short() 
 // short is <slug>/<n>, as people write it.
 func (m milestoneRef) short() string { return fmt.Sprintf("%s/%d", m.Slug, m.Number) }
 
-// runSkills dispatches `skills track <project>/<n>`.
+// runSkills dispatches `skills track <project>/<n>`, `skills review [<project>/<n>] --file <path>` and `skills record
+// --agent claude`.
 func runSkills(env Env, asJSON bool, org string, args []string) int {
 	switch {
 	case len(args) == 0:
 		return showHelp(env, []string{"skills"})
 	case args[0] == "track":
 		return runSkillsTrack(env, asJSON, org, args[1:])
+	case args[0] == "review":
+		return runSkillsReview(env, asJSON, org, args[1:])
+	case args[0] == "record":
+		return runSkillsRecord(env, args[1:])
 	}
 	return unknownCommand(env, "skills", args[0])
 }
@@ -51,11 +56,8 @@ func runSkillsTrack(env Env, asJSON bool, org string, args []string) int {
 // milestone exists and that this repo is one of its repos.
 func trackMilestone(ctx context.Context, s *session, milestone milestoneRef) int {
 	checkout, names, err := checkoutWithOrigin(ctx)
-	if errors.Is(err, git.ErrNotACheckout) {
-		return notACheckoutFor(s.env, "skills track")
-	}
 	if err != nil {
-		return fail(s.env, err)
+		return failCheckout(s.env, "skills track", err)
 	}
 	branch, err := milestoneBranch(ctx, checkout)
 	if err != nil {
@@ -91,10 +93,13 @@ func checkoutWithOrigin(ctx context.Context) (git.Checkout, []string, error) {
 	return checkout, names, err
 }
 
-// notACheckoutFor says that the command needs a checkout with an origin, and returns exit code 1.
-func notACheckoutFor(env Env, command string) int {
-	fmt.Fprintf(env.Stderr, "This folder isn't a checkout with an origin. Run cadre %s in one.\n", command)
-	return 1
+// failCheckout says why checkoutWithOrigin found none for the command, and returns exit code 1.
+func failCheckout(env Env, command string, err error) int {
+	if errors.Is(err, git.ErrNotACheckout) {
+		fmt.Fprintf(env.Stderr, "This folder isn't a checkout with an origin. Run cadre %s in one.\n", command)
+		return 1
+	}
+	return fail(env, err)
 }
 
 // milestoneBranch is the current branch, which has to be one that can be a milestone's: not the default branch, nor a

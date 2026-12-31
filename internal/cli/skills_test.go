@@ -1,14 +1,18 @@
 package cli_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/cadreapp/cadre_cli/internal/cli"
+	"github.com/cadreapp/cadre_cli/internal/outbox"
 )
 
 // wishReminders is the status of a project whose milestone 3 has a step for api, one for api's app and one for web, and
@@ -17,13 +21,15 @@ const wishReminders = `{"slug":"wish-reminders","name":"Wish reminders","group":
 	{"number":3,"title":"Reminders","steps":[{"repo":"api","app":null,"pull_requests":[]},{"repo":"api","app":"worker","pull_requests":[]},{"repo":"web","app":null,"pull_requests":[]}]},
 	{"number":4,"title":"Digest","steps":[{"repo":"API","app":null,"pull_requests":[]}]}]}`
 
-// skillsRig is a checkout of colette-club/api on the branch wish-reminders-3, and a harness signed in to colette.
+// skillsRig is a checkout of colette-club/api on the branch wish-reminders-3, a harness signed in to colette, and a
+// made-up Claude Code folder with the plugin greet, whose skill is hello.
 type skillsRig struct {
 	*harness
-	t     *testing.T
-	clone string
-	url   string        // Cadre's address
-	calls *atomic.Int32 // the requests that reached it
+	t      *testing.T
+	clone  string
+	claude string
+	url    string        // Cadre's address
+	calls  *atomic.Int32 // the requests that reached it
 }
 
 func newSkillsRig(t *testing.T) *skillsRig {
@@ -39,12 +45,86 @@ func newSkillsRig(t *testing.T) *skillsRig {
 	}))
 	t.Cleanup(srv.Close)
 
-	_, clone := linkClone(t)
-	mustGit(t, clone, "push", "origin", "main")
-	mustGit(t, clone, "remote", "set-url", "origin", "git@github.com:colette-club/api.git")
+	for key, value := range map[string]string{
+		"GIT_CONFIG_GLOBAL": os.DevNull, "GIT_CONFIG_SYSTEM": os.DevNull,
+		"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+		"GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com",
+	} {
+		t.Setenv(key, value)
+	}
+	clone, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, clone, "init", "-b", "main")
+	mustGit(t, clone, "commit", "--allow-empty", "-m", "first")
+	mustGit(t, clone, "remote", "add", "origin", "git@github.com:colette-club/api.git")
+	mustGit(t, clone, "update-ref", "refs/remotes/origin/main", "HEAD") // as after a fetch
 	mustGit(t, clone, "switch", "-c", "wish-reminders-3")
 	t.Chdir(clone)
-	return &skillsRig{harness: newHarness(t, srv, colette(), nil), t: t, clone: clone, url: srv.URL, calls: calls}
+	claude := t.TempDir()
+	r := &skillsRig{harness: newHarness(t, srv, colette(), map[string]string{"CLAUDE_CONFIG_DIR": claude}), t: t, clone: clone, claude: claude, url: srv.URL, calls: calls}
+	r.plugin("greet", "1.0.0")
+	return r
+}
+
+// plugin installs a version of a plugin of the marketplace acme for the person, in place of the one there was. Its
+// skill is hello, and its commit "sha-" and the version.
+func (r *skillsRig) plugin(name, version string) {
+	r.t.Helper()
+	folder := filepath.Join(r.claude, "plugins", "cache", "acme", name, version)
+	r.write(filepath.Join(folder, "skills", "hello", "SKILL.md"), "hello "+version)
+	r.write(filepath.Join(r.claude, "plugins", "installed_plugins.json"),
+		fmt.Sprintf(`{"plugins":{"%s@acme":[{"installPath":%q,"version":%q,"gitCommitSha":"sha-%s"}]}}`, name, folder, version, version))
+}
+
+func (r *skillsRig) write(path, text string) {
+	r.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// track says that the branch is for the milestone, <organization>/<slug>/<n>, without asking Cadre.
+func (r *skillsRig) track(milestone string) {
+	r.t.Helper()
+	mustGit(r.t, r.clone, "config", "branch.wish-reminders-3.cadreMilestone", milestone)
+}
+
+// outbox is the folder of the recorded files.
+func (r *skillsRig) outbox() string { return filepath.Join(filepath.Dir(r.cfgPath), "skills") }
+
+// entries are the entries recorded, the oldest first.
+func (r *skillsRig) entries() []outbox.Entry {
+	r.t.Helper()
+	entries, skipped, err := outbox.Read(r.outbox())
+	if err != nil || skipped != 0 {
+		r.t.Fatalf("Read: %d skipped, %v", skipped, err)
+	}
+	return entries
+}
+
+// load is the hook's input for a skill the agent loaded in dir. more is put over it.
+func load(dir, skill string, more map[string]any) string {
+	input := map[string]any{
+		"hook_event_name": "PostToolUse", "tool_name": "Skill", "tool_input": map[string]any{"skill": skill},
+		"cwd": dir, "session_id": "session-1", "tool_use_id": "toolu_1",
+	}
+	for key, value := range more {
+		input[key] = value
+	}
+	text, _ := json.Marshal(input) // a map of strings always encodes
+	return string(text)
+}
+
+// record runs the hook's command on input, and fails unless it exits 0 and prints nothing.
+func (r *skillsRig) record(input string) {
+	r.t.Helper()
+	r.deps.Stdin = strings.NewReader(input)
+	r.assertOutput(r.t, r.run("skills", "record", "--agent", "claude"), 0, "", "")
 }
 
 // run runs cadre with args, on outputs emptied first.
