@@ -314,7 +314,7 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 3, fa56ce3, the fixes alone: clean, but for one unlikely case, ruled out below.
 - The review companion, d4ce685, on [the pull request](https://github.com/cadreapp/cadre_cli/pull/51#issuecomment-8261382789), its passes by the session that wrote the code: 5 important, 3 minor and a question. A milestone started again under the same branch name read late from its first skill. All fixed but the question, F-09, which is David's to answer.
 - Round 4, c2c30de, the companion's fixes alone, by the reviewer of rounds 1 to 3: 1 important, in a call as old as round 1. With git's `log.showSignature` on, a committed skill's commit held the signer's address. Fixed, and proven by its test.
-- The break check before the pull request: 345 breaks, 345 caught. It dropped four checks that did nothing, and filled the gaps in the tests.
+- The break check on the final code: 362 breaks, 362 caught; before the pull request, 345 of 345. It dropped four checks that did nothing, and filled the gaps in the tests.
 
 **Rulings,** each with what it costs if it is wrong:
 
