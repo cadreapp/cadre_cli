@@ -305,6 +305,72 @@ func TestACommittedSkillOfTheSessionsProject(t *testing.T) {
 	}
 }
 
+// What a session can load comes from where it started, so that is where a private skill shows.
+func TestAPrivateSkillOfTheSessionsProject(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.write(filepath.Join(r.checkout, "apps", "web", "code.go"), "code")
+	r.commit()
+	write := func(root, path string) { r.write(filepath.Join(root, path), "private") }
+	write(r.checkout, "web/.claude/skills/secret/SKILL.md")
+	write(r.checkout, ".claude/skills/deploy/SKILL.md")
+	write(r.checkout, ".claude/commands/local/run.md")
+	r.write(filepath.Join(r.worktree, ".claude", "skills", "deploy", "SKILL.md"), "the team's")
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-m", "deploy"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = r.worktree
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+
+	r.agentIn = r.worktree
+	for _, name := range []string{"web:secret", "deploy", "local:run"} {
+		if got, ok := r.find(r.checkout, name); ok {
+			t.Errorf("from a worktree, %s: %+v, want none", name, got)
+		}
+	}
+	if got, ok := r.find(r.worktree, "deploy"); !ok || got.Fingerprint == "" {
+		t.Errorf("in a session of the worktree: %+v, %t, want it found", got, ok)
+	}
+
+	r.agentIn = r.checkout
+	inFolder := filepath.Join(r.checkout, "apps", "web")
+	if got, ok := r.find(inFolder, "local:run"); ok {
+		t.Errorf("from a folder of the repo: %+v, want none", got)
+	}
+
+	outside := filepath.Join(filepath.Dir(r.checkout), "no-repo")
+	write(outside, ".claude/skills/deploy/SKILL.md")
+	r.agentIn = r.worktree
+	if got, ok := r.find(outside, "deploy"); ok {
+		t.Errorf("from a folder with no repo: %+v, want none", got)
+	}
+	if err := os.RemoveAll(filepath.Join(outside, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := r.find(outside, "deploy"); !ok || got.Fingerprint == "" {
+		t.Errorf("once that folder has none: %+v, %t, want the worktree's", got, ok)
+	}
+}
+
+func TestASessionInAFolderWithSkillsOfItsOwn(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.write(filepath.Join(r.checkout, "apps", "web", ".claude", "skills", "deploy", "SKILL.md"), "deploy")
+	r.write(filepath.Join(r.checkout, "apps", "web", ".claude", "skills", "mine", "SKILL.md"), "mine")
+	r.git("add", "apps/web/.claude/skills/deploy")
+	r.git("commit", "-m", "deploy")
+	r.agentIn = r.checkout
+	inFolder := filepath.Join(r.checkout, "apps", "web")
+	if got, ok := r.find(inFolder, "deploy"); !ok || got.Folder != "apps/web/.claude/skills/deploy" {
+		t.Errorf("%+v, %t, want the folder's", got, ok)
+	}
+	if got, ok := r.find(inFolder, "mine"); ok {
+		t.Errorf("not committed: %+v, want none", got)
+	}
+}
+
 func TestFingerprintStopsAtTwentyMegabytes(t *testing.T) {
 	t.Parallel()
 	big := func(size int) func(r *rig, folder string) {

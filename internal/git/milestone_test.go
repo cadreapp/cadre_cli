@@ -197,7 +197,7 @@ func TestCodeChanged(t *testing.T) {
 	}
 }
 
-// A branch merged with a merge commit has no change left to show, though it had code.
+// Once merged with a merge commit, a branch with code and one that never had any look the same.
 func TestCodeChangedOnceTheBranchIsMerged(t *testing.T) {
 	origin, work := clone(t)
 	run(t, work, "switch", "-c", "feature")
@@ -207,8 +207,15 @@ func TestCodeChangedOnceTheBranchIsMerged(t *testing.T) {
 	run(t, work, "push", origin, "main")
 	run(t, work, "fetch", "origin")
 	run(t, work, "switch", "feature")
+	if got, err := openAt(t, work).CodeChanged(context.Background()); err == nil {
+		t.Errorf("CodeChanged = %t with no error, want one", got)
+	}
+	write(t, filepath.Join(work, "new.go"), "code")
 	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || !got {
-		t.Errorf("CodeChanged = %t, %v, want true", got, err)
+		t.Errorf("with new code: %t, %v, want true", got, err)
+	}
+	if err := os.Remove(filepath.Join(work, "new.go")); err != nil {
+		t.Fatal(err)
 	}
 
 	run(t, work, "switch", "-c", "fresh", "origin/main")

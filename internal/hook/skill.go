@@ -35,23 +35,56 @@ func (f Finder) Find(ctx context.Context, name string) (outbox.Skill, bool) {
 			return outbox.Skill{}, false
 		}
 		return f.committed(ctx, name, ".", name)
-	case f.isCommand(name):
+	case strings.Contains(prefix, "/"):
+		return f.committed(ctx, name, prefix, skill)
+	}
+	folders := f.folders(ctx)
+	switch {
+	case f.isCommand(name, folders):
 		return outbox.Skill{}, false
-	case strings.Contains(prefix, "/"), plainName(skill) && isSkill(filepath.Join(f.Checkout.Dir, prefix, ".claude", "skills", skill)):
+	case slices.ContainsFunc(folders, func(folder string) bool { return isSkill(skillIn(folder, prefix, skill)) }):
 		return f.committed(ctx, name, prefix, skill)
 	}
 	return f.fromPlugin(ctx, name, prefix, skill), true
 }
 
-// isCommand is whether name is a command the person or the project keeps in a folder of commands, as parallel:cleanup
-// is commands/parallel/cleanup.md. Claude Code loads it as it loads a skill, and nothing says that others have it.
-func (f Finder) isCommand(name string) bool {
+// folders are where the session can have found the project's own skills and commands: the checkout the agent is in, the
+// folder the session started in and the top level of that one's checkout.
+func (f Finder) folders(ctx context.Context) []string {
+	folders := []string{f.Checkout.Dir, f.ProjectDir}
+	if project, err := f.project(ctx); err == nil {
+		folders = append(folders, project.Dir)
+	}
+	return folders
+}
+
+// project is the checkout that holds the folder the session started in.
+func (f Finder) project(ctx context.Context) (git.Checkout, error) {
+	if resolved(f.ProjectDir) == resolved(f.Checkout.Dir) {
+		return f.Checkout, nil
+	}
+	return git.OpenAt(ctx, f.ProjectDir)
+}
+
+// skillIn is where the skill is among those of dir, a folder of root.
+func skillIn(root, dir, skill string) string {
+	return filepath.Join(root, dir, ".claude", "skills", skill)
+}
+
+// isCommand is whether name is a command that the person or the project, in one of folders, keeps in a folder of
+// commands, as parallel:cleanup is commands/parallel/cleanup.md. Claude Code loads it as it loads a skill, and nothing
+// says that others have it.
+func (f Finder) isCommand(name string, folders []string) bool {
 	file := filepath.FromSlash(strings.ReplaceAll(name, ":", "/")) + ".md"
 	if !filepath.IsLocal(file) {
 		return false
 	}
-	return slices.ContainsFunc([]string{f.ClaudeDir, filepath.Join(f.ProjectDir, ".claude")}, func(dir string) bool {
-		_, err := os.Stat(filepath.Join(dir, "commands", file))
+	places := []string{f.ClaudeDir}
+	for _, folder := range folders {
+		places = append(places, filepath.Join(folder, ".claude"))
+	}
+	return slices.ContainsFunc(places, func(place string) bool {
+		_, err := os.Stat(filepath.Join(place, "commands", file))
 		return err == nil
 	})
 }
@@ -79,21 +112,33 @@ func (f Finder) fromPlugin(ctx context.Context, name, prefix, skill string) outb
 	return found
 }
 
-// committed is the skill of that name in dir's .claude/skills, dir being a folder of the checkout. It is false unless
-// git tracks it there, or in the project the session started in, whose skills Claude Code keeps wherever the agent goes.
+// committed is the skill of that name in dir's .claude/skills, dir being a folder of the checkout. Claude Code keeps the
+// skills of the project the session started in wherever the agent goes, so one that is there has to be committed there,
+// in the same repository. It is false for a skill that git doesn't track.
 func (f Finder) committed(ctx context.Context, name, dir, skill string) (outbox.Skill, bool) {
+	if !plainName(skill) {
+		return outbox.Skill{}, false
+	}
 	here, isHere := committedIn(ctx, f.Checkout, name, dir, skill)
-	project, err := git.OpenAt(ctx, f.ProjectDir)
-	if err != nil || project.Dir == f.Checkout.Dir {
+	project, err := f.project(ctx)
+	if err != nil {
+		// The session started outside any checkout: a skill it has there is no one else's.
+		return here, isHere && !isSkill(skillIn(f.ProjectDir, dir, skill))
+	}
+	// A session that started in a folder of the checkout has that folder's skills too.
+	folder, err := filepath.Rel(resolved(project.Dir), resolved(f.ProjectDir))
+	if err != nil || !isSkill(skillIn(project.Dir, filepath.Join(folder, dir), skill)) {
+		folder = "."
+	}
+	folder = filepath.Join(folder, dir)
+	if !isSkill(skillIn(project.Dir, folder, skill)) {
 		return here, isHere
 	}
-	there, isThere := committedIn(ctx, project, name, dir, skill)
-	switch {
-	case !isThere:
-		return here, isHere
-	case !sameOrigin(ctx, project, f.Checkout):
+	there, isThere := committedIn(ctx, project, name, folder, skill)
+	if !isThere || !sameOrigin(ctx, project, f.Checkout) {
 		return outbox.Skill{}, false
-	case isHere && here.Fingerprint != there.Fingerprint:
+	}
+	if isHere && here.Fingerprint != there.Fingerprint {
 		// Which of the two texts was loaded isn't known.
 		there.Fingerprint, there.Commit = "", ""
 	}
@@ -109,11 +154,8 @@ func sameOrigin(ctx context.Context, a, b git.Checkout) bool {
 // committedIn is the skill of that name in the .claude/skills of dir, a folder of checkout. It is false unless git
 // tracks it.
 func committedIn(ctx context.Context, checkout git.Checkout, name, dir, skill string) (outbox.Skill, bool) {
-	if !plainName(skill) {
-		return outbox.Skill{}, false
-	}
 	// The skill can be a link to where the repo keeps it for every agent.
-	real, err := filepath.EvalSymlinks(filepath.Join(checkout.Dir, dir, ".claude", "skills", skill))
+	real, err := filepath.EvalSymlinks(skillIn(checkout.Dir, dir, skill))
 	if err != nil {
 		return outbox.Skill{}, false
 	}

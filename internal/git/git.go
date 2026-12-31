@@ -195,7 +195,8 @@ func (c Checkout) DefaultBranch(ctx context.Context) (string, error) {
 var errNoDefaultBranch = errors.New("origin has no default branch in this checkout")
 
 // CodeChanged reports whether the branch has had anything but the top docs folder change since it left the default
-// branch: a commit, an edit, staged or not, or an untracked file. Ignored files don't count.
+// branch: a commit, an edit, staged or not, or an untracked file. Ignored files don't count. Once the branch is merged with
+// a merge commit, it can't tell, which is an error.
 func (c Checkout) CodeChanged(ctx context.Context) (bool, error) {
 	branch, err := c.DefaultBranch(ctx)
 	if err != nil {
@@ -217,8 +218,15 @@ func (c Checkout) CodeChanged(ctx context.Context) (bool, error) {
 	if err != nil || edited != "" {
 		return edited != "", err
 	}
-	return c.mergedInto(ctx, "refs/remotes/origin/"+branch)
+	merged, err := c.mergedInto(ctx, "refs/remotes/origin/"+branch)
+	if err == nil && merged {
+		err = errMerged
+	}
+	return false, err
 }
+
+// errMerged means the branch came into the default branch, so git no longer tells which changes were its own.
+var errMerged = errors.New("the branch is merged into origin's default branch")
 
 // mergedInto reports whether HEAD came into branch through a merge commit, so its changes show no more. A HEAD that
 // branch itself was at, as on a branch just made, is not merged.
@@ -462,7 +470,8 @@ func runWith(ctx context.Context, dir string, env []string, args ...string) (str
 	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	// git has answered when only a program it left running, such as a file watcher, still holds its output.
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
 			message := strings.TrimSpace(stderr.String())
