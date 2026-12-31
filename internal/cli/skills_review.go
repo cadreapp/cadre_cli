@@ -42,60 +42,72 @@ func runSkillsReview(env Env, asJSON bool, org string, args []string) int {
 	if !ok || file == "" || len(rest) > 1 {
 		return usageError(env, "skills review")
 	}
+	command := reviewCommand{env, asJSON, file}
 	if len(rest) == 0 {
-		return reviewOfTheBranch(context.Background(), env, asJSON, file)
+		return command.ofTheBranch(context.Background(), org)
 	}
 	slug, number, ok := parseSpecRef(rest[0])
 	if !ok {
 		return usageError(env, "skills review")
 	}
 	return runCommand(env, asJSON, org, "skills review", nil, 0, func(ctx context.Context, s *session, _ []string) int {
-		return reviewOfAMilestone(ctx, s, milestoneRef{s.login.Organization, slug, number}, file)
+		return command.ofAMilestone(ctx, s, milestoneRef{s.login.Organization, slug, number})
 	})
 }
 
-func reviewOfTheBranch(ctx context.Context, env Env, asJSON bool, file string) int {
-	checkout, names, err := checkoutWithOrigin(ctx)
-	if err != nil {
-		return failCheckout(env, "skills review", err)
-	}
-	branch, milestone, ok := trackedMilestone(ctx, checkout)
-	if !ok {
-		return branchNotTracked(env)
-	}
-	return recordReview(ctx, env, asJSON, checkout, milestone.entry(outbox.Reviewed, time.Now(), repoName(names), branch, outbox.Skill{}), file)
+// reviewCommand is one call of skills review: where it prints, how, and the file that holds the review.
+type reviewCommand struct {
+	env    Env
+	asJSON bool
+	file   string
 }
 
-// reviewOfAMilestone records the review of someone's pull request on its milestone, whatever branch is checked out.
-func reviewOfAMilestone(ctx context.Context, s *session, milestone milestoneRef, file string) int {
+func (c reviewCommand) ofTheBranch(ctx context.Context, org string) int {
 	checkout, names, err := checkoutWithOrigin(ctx)
 	if err != nil {
-		return failCheckout(s.env, "skills review", err)
+		return failCheckout(c.env, "skills review", err)
+	}
+	branch, milestone, err := branchMilestone(ctx, checkout, org)
+	if err != nil {
+		return failPick(c.env, err)
+	}
+	return c.record(ctx, checkout, milestone.entry(outbox.Reviewed, time.Now(), repoName(names), branch))
+}
+
+// ofAMilestone records the review of someone's pull request on its milestone, whatever branch is checked out.
+func (c reviewCommand) ofAMilestone(ctx context.Context, s *session, milestone milestoneRef) int {
+	checkout, names, err := checkoutWithOrigin(ctx)
+	if err != nil {
+		return failCheckout(c.env, "skills review", err)
 	}
 	if !s.hasMilestoneFor(ctx, milestone, names) {
 		return 1
 	}
-	return recordReview(ctx, s.env, s.asJSON, checkout, milestone.entry(outbox.Reviewed, time.Now(), repoName(names), "", outbox.Skill{}), file)
+	return c.record(ctx, checkout, milestone.entry(outbox.Reviewed, time.Now(), repoName(names), ""))
 }
 
-func branchNotTracked(env Env) int {
-	fmt.Fprintln(env.Stderr, "This branch isn't tracked. Run cadre skills track <project>/<n> first, or name the milestone.")
-	return 1
+// record writes the review down and says what it kept. It checks the whole file before it writes any of it.
+func (c reviewCommand) record(ctx context.Context, checkout git.Checkout, entry outbox.Entry) int {
+	reviews, err := readReview(c.file)
+	if err != nil {
+		return fail(c.env, err)
+	}
+	recorded, leftOut, err := c.write(ctx, checkout, entry, reviews)
+	if err != nil {
+		return fail(c.env, err)
+	}
+	return c.print(entry, recorded, leftOut)
 }
 
-// recordReview writes one entry per skill of the review in file, each like entry with that skill's verdict. It checks
-// the whole file before it writes any. A skill that others on the team can't have is left out, and named.
-func recordReview(ctx context.Context, env Env, asJSON bool, checkout git.Checkout, entry outbox.Entry, file string) int {
-	reviews, err := readReview(file)
+// write writes one entry per skill reviewed, each like entry with that skill's verdict, and gives their names. A skill
+// that others on the team can't have is left out.
+func (c reviewCommand) write(ctx context.Context, checkout git.Checkout, entry outbox.Entry, reviews []skillReview) (recorded, leftOut []string, err error) {
+	dir, err := outbox.Dir(c.env.Getenv)
 	if err != nil {
-		return fail(env, err)
+		return nil, nil, err
 	}
-	dir, err := outbox.Dir(env.Getenv)
-	if err != nil {
-		return fail(env, err)
-	}
-	finder := skillFinder(env, checkout)
-	recorded, leftOut := []string{}, []string{}
+	finder := skillFinder(c.env, checkout)
+	recorded, leftOut = []string{}, []string{} // as JSON, none is [], not null
 	for _, review := range reviews {
 		skill, ok := finder.Find(ctx, review.Skill)
 		if !ok {
@@ -104,14 +116,17 @@ func recordReview(ctx context.Context, env Env, asJSON bool, checkout git.Checko
 		}
 		entry.Skill, entry.Verdict, entry.Files, entry.Rules = skill, verdicts[review.Verdict], review.Files, review.Rules
 		if err := outbox.Write(dir, entry); err != nil {
-			return fail(env, err)
+			return nil, nil, err
 		}
 		recorded = append(recorded, review.Skill)
 	}
 	_ = outbox.Prune(dir, entry.At.AddDate(0, 0, -keptDays)) // the review is recorded all the same
+	return recorded, leftOut, nil
+}
 
-	if asJSON {
-		return printJSON(&session{env: env}, struct {
+func (c reviewCommand) print(entry outbox.Entry, recorded, leftOut []string) int {
+	if c.asJSON {
+		return printJSON(&session{env: c.env}, struct {
 			Organization string   `json:"organization"`
 			Project      string   `json:"project"`
 			Milestone    int      `json:"milestone"`
@@ -123,9 +138,9 @@ func recordReview(ctx context.Context, env Env, asJSON bool, checkout git.Checko
 	if len(recorded) == 1 {
 		skills = "skill"
 	}
-	fmt.Fprintf(env.Stdout, "Recorded the review of %d %s on %s/%d.\n", len(recorded), skills, entry.Project, entry.Milestone)
+	fmt.Fprintf(c.env.Stdout, "Recorded the review of %d %s on %s/%d.\n", len(recorded), skills, entry.Project, entry.Milestone)
 	if len(leftOut) > 0 {
-		fmt.Fprintf(env.Stdout, "Left out %s: only a plugin's skill, or one committed in this repo, is recorded.\n", printableList(leftOut))
+		fmt.Fprintf(c.env.Stdout, "Left out %s: only a plugin's skill, or one committed in this repo, is recorded.\n", printableList(leftOut))
 	}
 	return 0
 }

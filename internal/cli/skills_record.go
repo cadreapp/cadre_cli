@@ -3,6 +3,8 @@ package cli
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -44,31 +46,18 @@ func runSkillsRecord(env Env, args []string) int {
 func recordLoad(env Env, load hook.Load) {
 	ctx, cancel := context.WithTimeout(context.Background(), recordTimeout)
 	defer cancel()
-	checkout, err := git.OpenAt(ctx, load.Dir)
-	if err != nil {
-		return
-	}
-	names, err := checkout.RepositoryNames(ctx)
-	if err != nil {
-		return
-	}
-	branch, milestone, ok := trackedMilestone(ctx, checkout)
-	if !ok {
-		return
-	}
-	skill, ok := skillFinder(env, checkout).Find(ctx, load.Name)
-	if !ok {
-		return
-	}
 	dir, err := outbox.Dir(env.Getenv)
 	if err != nil {
 		return
 	}
-
-	now := time.Now()
-	entry := milestone.entry(outbox.Seen, now, repoName(names), branch, skill)
-	entry.Subagent, entry.Typed = load.Subagent, load.Typed
-	entry.Conversation, entry.Call = load.Conversation, load.Call
+	checkout, err := git.OpenAt(ctx, load.Dir)
+	if err != nil {
+		return
+	}
+	entry, ok := loadEntry(ctx, env, checkout, load)
+	if !ok {
+		return
+	}
 	// What came before tells the timing too, so without it the timing isn't known.
 	if before, _, err := outbox.Read(ctx, dir); err == nil {
 		entry.AfterReview = reviewStarted(before, load.Conversation)
@@ -76,14 +65,36 @@ func recordLoad(env Env, load hook.Load) {
 	}
 	// There is nobody to tell when either fails.
 	_ = outbox.Write(dir, entry)
-	_ = outbox.Prune(dir, now.AddDate(0, 0, -keptDays))
+	_ = outbox.Prune(dir, entry.At.AddDate(0, 0, -keptDays))
 }
 
-// entry is an entry of that kind on the milestone, for a skill of Claude Code.
-func (m milestoneRef) entry(kind string, at time.Time, repo, branch string, skill outbox.Skill) outbox.Entry {
+// loadEntry is load as an entry, but for its timing. It is false when the branch is for no milestone, or the skill is
+// one that others on the team can't have.
+func loadEntry(ctx context.Context, env Env, checkout git.Checkout, load hook.Load) (outbox.Entry, bool) {
+	names, err := checkout.RepositoryNames(ctx)
+	if err != nil {
+		return outbox.Entry{}, false
+	}
+	branch, milestone, ok := trackedMilestone(ctx, checkout)
+	if !ok {
+		return outbox.Entry{}, false
+	}
+	skill, ok := skillFinder(env, checkout).Find(ctx, load.Name)
+	if !ok {
+		return outbox.Entry{}, false
+	}
+	entry := milestone.entry(outbox.Seen, time.Now(), repoName(names), branch)
+	entry.Skill = skill
+	entry.Subagent, entry.Typed = load.Subagent, load.Typed
+	entry.Conversation, entry.Call = load.Conversation, load.Call
+	return entry, true
+}
+
+// entry is an entry of that kind on the milestone, for a skill of Claude Code that isn't named yet.
+func (m milestoneRef) entry(kind string, at time.Time, repo, branch string) outbox.Entry {
 	return outbox.Entry{
 		Kind: kind, At: at, Organization: m.Organization, Project: m.Slug, Milestone: m.Number,
-		Repo: repo, Branch: branch, Agent: agentClaude, Skill: skill,
+		Repo: repo, Branch: branch, Agent: agentClaude,
 	}
 }
 
@@ -99,6 +110,23 @@ func trackedMilestone(ctx context.Context, checkout git.Checkout) (string, miles
 	}
 	milestone, ok := parseMilestoneRef(text)
 	return branch, milestone, ok
+}
+
+// errNotTracked is said of a branch that skills track wasn't run on. Its text is printed as it is.
+var errNotTracked = errors.New("This branch isn't tracked. Run cadre skills track <project>/<n> first, or name the milestone.")
+
+// branchMilestone is trackedMilestone for a person's command, with why there is none as failPick prints it. org is what
+// --org names, or "": the branch has one organization's milestone, and it is never another's.
+func branchMilestone(ctx context.Context, checkout git.Checkout, org string) (string, milestoneRef, error) {
+	branch, milestone, ok := trackedMilestone(ctx, checkout)
+	switch {
+	case !ok:
+		return "", milestoneRef{}, errNotTracked
+	case org != "" && org != milestone.Organization:
+		line := fmt.Sprintf("This branch is tracked for %s. Leave out --org, or name the milestone.", milestone.Organization)
+		return "", milestoneRef{}, &pickError{line: line, kind: pickUsage}
+	}
+	return branch, milestone, nil
 }
 
 // parseMilestoneRef reads <organization>/<slug>/<n>, refusing anything else.
@@ -132,16 +160,24 @@ func reviewStarted(before []outbox.Entry, conversation string) bool {
 }
 
 // codeBefore is whether the branch had code changes when load happened, or nil when git can't tell. Once it had some, it
-// always has: a merge can hide them from git.
+// always has: a merge can hide them from git. A branch made again under the same name starts afresh.
 func codeBefore(ctx context.Context, checkout git.Checkout, before []outbox.Entry, load outbox.Entry) *bool {
+	created, err := checkout.BranchCreated(ctx, load.Branch)
+	if err != nil {
+		return nil
+	}
 	changed := slices.ContainsFunc(before, func(e outbox.Entry) bool {
-		return milestoneOf(e) == milestoneOf(load) && e.Repo == load.Repo && e.Branch == load.Branch && e.CodeBefore != nil && *e.CodeBefore
+		return sameBranch(e, load) && !e.At.Before(created) && e.CodeBefore != nil && *e.CodeBefore
 	})
 	if !changed {
-		var err error
 		if changed, err = checkout.CodeChanged(ctx); err != nil {
 			return nil
 		}
 	}
 	return &changed
+}
+
+// sameBranch is whether a and b are of branches with one name, in one repo and for one milestone.
+func sameBranch(a, b outbox.Entry) bool {
+	return milestoneOf(a) == milestoneOf(b) && a.Repo == b.Repo && a.Branch == b.Branch
 }

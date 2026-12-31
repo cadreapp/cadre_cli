@@ -173,6 +173,19 @@ func TestReadWithoutAFolder(t *testing.T) {
 	}
 }
 
+func TestWriteInAFolderThatTakesNoFile(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+	dir := filepath.Join(t.TempDir(), "skills")
+	if err := os.Mkdir(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := outbox.Write(dir, seen(noon)); err == nil {
+		t.Error("Write gave no error")
+	}
+}
+
 func TestReadStopsWhenTimeIsUp(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "skills")
 	mustWrite(t, dir, seen(noon))

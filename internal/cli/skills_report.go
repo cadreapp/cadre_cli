@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cadreapp/cadre_cli/internal/git"
 	"github.com/cadreapp/cadre_cli/internal/outbox"
 )
 
@@ -19,57 +20,82 @@ func runSkillsSeen(env Env, asJSON bool, org string, args []string) int {
 	if len(args) > 1 || check && (asJSON || len(args) > 0) {
 		return usageError(env, "skills seen")
 	}
-	var slug string
-	var number int
+	var named milestoneRef // without its organization; zero when none is named
 	if len(args) == 1 {
 		var ok bool
-		if slug, number, ok = parseSpecRef(args[0]); !ok {
+		if named.Slug, named.Number, ok = parseSpecRef(args[0]); !ok {
 			return usageError(env, "skills seen")
 		}
 	}
 
 	ctx := context.Background()
-	checkout, names, err := checkoutWithOrigin(ctx)
+	here, err := readRecorded(ctx, env)
 	if err != nil {
 		return failCheckout(env, "skills seen", err)
 	}
-	dir, err := outbox.Dir(env.Getenv)
+	branch, milestone, err := here.milestone(ctx, env, org, named)
 	if err != nil {
-		return fail(env, err)
-	}
-	all, skipped, err := outbox.Read(ctx, dir)
-	if err != nil {
-		return fail(env, err)
-	}
-	repo := repoName(names)
-	inRepo := slices.DeleteFunc(slices.Clone(all), func(e outbox.Entry) bool { return e.Repo != repo })
-
-	branch, milestone, tracked := "", milestoneRef{"", slug, number}, true
-	if slug == "" {
-		branch, milestone, tracked = trackedMilestone(ctx, checkout)
-	} else if milestone.Organization, err = organizationOf(env, org, milestone, inRepo); err != nil {
 		return failPick(env, err)
 	}
-	if !tracked {
-		return branchNotTracked(env)
-	}
-	entries := slices.DeleteFunc(inRepo, func(e outbox.Entry) bool { return milestoneOf(e) != milestone })
 	if asJSON {
-		return printEntries(env, entries, skipped)
+		return printEntries(env, here.on(milestone), here.skipped)
 	}
-
-	fmt.Fprint(env.Stdout, seenText(milestone, repo, entries))
+	text := seenText(milestone, here.repo, here.on(milestone))
 	if check {
-		missed, err := missedLoads(ctx, skillFinder(env, checkout), claudeDir(env), branch, all)
+		missed, err := missedLoads(ctx, skillFinder(env, here.checkout), claudeDir(env), branch, here.all)
 		if err != nil {
 			return fail(env, err)
 		}
-		fmt.Fprint(env.Stdout, "\n"+missedText(missed))
+		text += "\n" + missedText(missed)
 	}
-	if skipped > 0 {
-		fmt.Fprint(env.Stdout, "\n"+unreadFiles(skipped)+"\n")
+	if here.skipped > 0 {
+		text += "\n" + unreadFiles(here.skipped) + "\n"
 	}
+	fmt.Fprint(env.Stdout, text)
 	return 0
+}
+
+// recorded is what is recorded on this computer, read from a checkout.
+type recorded struct {
+	checkout git.Checkout
+	repo     string
+	all      []outbox.Entry // of every repo, the oldest first
+	skipped  int            // how many files couldn't be read
+}
+
+// readRecorded reads what is recorded. Its error is one that failCheckout prints.
+func readRecorded(ctx context.Context, env Env) (recorded, error) {
+	checkout, names, err := checkoutWithOrigin(ctx)
+	if err != nil {
+		return recorded{}, err
+	}
+	dir, err := outbox.Dir(env.Getenv)
+	if err != nil {
+		return recorded{}, err
+	}
+	all, skipped, err := outbox.Read(ctx, dir)
+	return recorded{checkout, repoName(names), all, skipped}, err
+}
+
+// on is what is recorded on the milestone in this repo.
+func (r recorded) on(milestone milestoneRef) []outbox.Entry {
+	var entries []outbox.Entry
+	for _, e := range r.all {
+		if e.Repo == r.repo && milestoneOf(e) == milestone {
+			entries = append(entries, e)
+		}
+	}
+	return entries
+}
+
+// milestone is the one named, with its organization, or the current branch's when none is, with the branch. Its error
+// is one that failPick prints.
+func (r recorded) milestone(ctx context.Context, env Env, org string, named milestoneRef) (string, milestoneRef, error) {
+	if named.Slug == "" {
+		return branchMilestone(ctx, r.checkout, org)
+	}
+	organization, err := r.organizationOf(env, org, named)
+	return "", milestoneRef{organization, named.Slug, named.Number}, err
 }
 
 // printEntries prints entries as JSON, and on stderr how many files were skipped.
@@ -85,15 +111,15 @@ func milestoneOf(e outbox.Entry) milestoneRef {
 }
 
 // organizationOf is the organization whose milestone is asked for: the one --org or CADRE_ORG names, else the only one
-// that entries hold such a milestone of, or "" when none does.
-func organizationOf(env Env, org string, milestone milestoneRef, entries []outbox.Entry) (string, error) {
+// that has such a milestone recorded in this repo, or "" when none does.
+func (r recorded) organizationOf(env Env, org string, milestone milestoneRef) (string, error) {
 	named, _, err := namedOrganization(env, org)
 	if err != nil || named != "" {
 		return named, err
 	}
 	var organizations []string
-	for _, e := range entries {
-		if milestoneOf(e).short() == milestone.short() && !slices.Contains(organizations, e.Organization) {
+	for _, e := range r.all {
+		if e.Repo == r.repo && milestoneOf(e).short() == milestone.short() && !slices.Contains(organizations, e.Organization) {
 			organizations = append(organizations, e.Organization)
 		}
 	}

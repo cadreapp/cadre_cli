@@ -155,7 +155,6 @@ func (c Checkout) SetMilestone(ctx context.Context, branch, milestone string) er
 }
 
 // BranchCreated is when the branch was made in this repository, by its reflog, or the zero time when it has none left.
-// Trial only: remove with increment 2.
 func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error) {
 	out, err := run(ctx, c.Dir, "reflog", "show", "--date=unix", "--format=%gd", "refs/heads/"+branch, "--")
 	if err != nil || out == "" {

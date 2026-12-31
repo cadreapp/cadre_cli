@@ -179,6 +179,19 @@ func TestSkillsSeenCheckWhenItCannotRead(t *testing.T) {
 	}
 }
 
+func TestSkillsSeenCheckWhenGitFails(t *testing.T) {
+	for _, call := range []string{"worktree list", "reflog show"} {
+		t.Run(call, func(t *testing.T) {
+			r := newSkillsRig(t)
+			r.track("colette/wish-reminders/3")
+			failingGit(t, call)
+			if code := r.run("skills", "seen", "--check"); code != 1 || r.errb.String() != "git can't tell\n" {
+				t.Errorf("code = %d, stderr %q, want git's error", code, r.errb)
+			}
+		})
+	}
+}
+
 func TestSkillsSeenCheckOfABranchWithNoReflog(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")

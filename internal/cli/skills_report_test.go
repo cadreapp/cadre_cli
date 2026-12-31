@@ -234,6 +234,23 @@ func TestSkillsSeenAsJSON(t *testing.T) {
 	}
 }
 
+func TestTheBranchsMilestoneIsOfOneOrganization(t *testing.T) {
+	const another = "This branch is tracked for colette. Leave out --org, or name the milestone.\n"
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	file := r.reviewOf(followedSkill)
+	r.assertOutput(t, r.run("skills", "seen", "--org", "northwind"), 2, "", another)
+	r.assertOutput(t, r.run("skills", "review", "--file", file, "--org", "northwind"), 2, "", another)
+	if got := r.entries(); len(got) != 0 {
+		t.Errorf("entries = %+v, want none", got)
+	}
+	for _, args := range [][]string{{"skills", "seen", "--org", "colette"}, {"skills", "review", "--file", file, "--org", "colette"}} {
+		if code := r.run(args...); code != 0 {
+			t.Errorf("%q: code = %d, stderr %q", args, code, r.errb)
+		}
+	}
+}
+
 func TestSkillsSeenRefuses(t *testing.T) {
 	r := newSkillsRig(t)
 	r.assertOutput(t, r.run("skills", "seen"), 1, "", "This branch isn't tracked. Run cadre skills track <project>/<n> first, or name the milestone.\n")

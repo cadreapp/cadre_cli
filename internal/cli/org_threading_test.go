@@ -23,6 +23,8 @@ func TestEveryCommandUsesTheOrganizationNamedByOrg(t *testing.T) {
 		{"spec", "pull", "wish-reminders/1"},
 		{"spec", "push", "wish-reminders/1", file},
 		{"pr", "link", "https://github.com/colette-club/colette-api/pull/1", "wish-reminders/1"},
+		{"skills", "track", "wish-reminders/1"},
+		{"skills", "review", "wish-reminders/1", "--file", file},
 		{"repo", "set", "shop-site", "--platform", "render"},
 		{"repo", "unset", "shop-site", "--platform", "render"},
 		{"repo", "show", "shop-site"},

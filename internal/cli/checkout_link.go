@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/cadreapp/cadre_cli/internal/api"
-	"github.com/cadreapp/cadre_cli/internal/git"
 )
 
 // runCheckoutLink is `cadre link`: it tells cadre where the person keeps the repo of the checkout it runs in, so the
@@ -19,12 +18,8 @@ import (
 // when that checkout's AGENTS.md has no Skills table.
 func runCheckoutLink(ctx context.Context, s *session, _ []string) int {
 	names, path, err := mainCheckout(ctx)
-	if errors.Is(err, git.ErrNotACheckout) {
-		fmt.Fprintln(s.env.Stderr, "This folder isn't a checkout with an origin. Run cadre link in one.")
-		return 1
-	}
 	if err != nil {
-		return fail(s.env, err)
+		return failCheckout(s.env, "link", err)
 	}
 
 	linked, err := linkFirstKnown(ctx, s.client, names, path)
@@ -113,11 +108,8 @@ func hasSkillsSection(text string) bool {
 
 // mainCheckout is the names the working directory's origin can give the repo, and the top level of its main checkout.
 func mainCheckout(ctx context.Context) (names []string, path string, err error) {
-	checkout, err := git.Open(ctx)
+	checkout, names, err := checkoutWithOrigin(ctx)
 	if err != nil {
-		return nil, "", err
-	}
-	if names, err = checkout.RepositoryNames(ctx); err != nil {
 		return nil, "", err
 	}
 	if path, err = checkout.Main(ctx); err != nil {

@@ -196,10 +196,32 @@ var leftovers = []string{"__pycache__", ".DS_Store"}
 // file can't be read, the folder is too large or ctx ends.
 func fingerprint(ctx context.Context, folder string) string {
 	files := os.DirFS(folder)
-	var names []string
-	links := map[string]string{}
+	names, links, err := skillFiles(ctx, files)
+	if err != nil {
+		return ""
+	}
+	hash := sha256.New()
+	for _, name := range names {
+		if target, isLink := links[name]; isLink {
+			fmt.Fprintf(hash, "%s\x00link\x00%s\x00", name, target)
+			continue
+		}
+		text, err := fs.ReadFile(files, name)
+		if err != nil {
+			return ""
+		}
+		fmt.Fprintf(hash, "%s\x00%d\x00", name, len(text))
+		hash.Write(text)
+	}
+	return hex.EncodeToString(hash.Sum(nil))
+}
+
+// skillFiles are the names of a skill's files and links, sorted, and where each link goes. Its error means that they
+// can't tell one text of the skill from another.
+func skillFiles(ctx context.Context, files fs.FS) (names []string, links map[string]string, err error) {
+	links = map[string]string{}
 	var size int64
-	err := fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
+	err = fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
 		isLink := entry != nil && entry.Type() == fs.ModeSymlink
 		switch {
 		case err != nil:
@@ -227,23 +249,6 @@ func fingerprint(ctx context.Context, folder string) string {
 		}
 		return nil
 	})
-	if err != nil {
-		return ""
-	}
-
 	slices.Sort(names)
-	hash := sha256.New()
-	for _, name := range names {
-		if target, isLink := links[name]; isLink {
-			fmt.Fprintf(hash, "%s\x00link\x00%s\x00", name, target)
-			continue
-		}
-		text, err := fs.ReadFile(files, name)
-		if err != nil {
-			return ""
-		}
-		fmt.Fprintf(hash, "%s\x00%d\x00", name, len(text))
-		hash.Write(text)
-	}
-	return hex.EncodeToString(hash.Sum(nil))
+	return names, links, err
 }

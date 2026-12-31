@@ -181,6 +181,35 @@ func TestSkillsRecordRemembersThatCodeCameFirst(t *testing.T) {
 	}
 }
 
+// A branch made again has the name of the one before it, and none of its code.
+func TestSkillsRecordForgetsADeletedBranchsCode(t *testing.T) {
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	late := true
+	if err := outbox.Write(r.outbox(), outbox.Entry{
+		Kind: outbox.Seen, At: time.Now().Add(-time.Hour), Organization: "colette", Project: "wish-reminders", Milestone: 3,
+		Repo: "api", Branch: "wish-reminders-3", CodeBefore: &late,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	r.record(load(r.clone, "greet:hello", nil))
+
+	if got := r.entries(); len(got) != 2 || got[1].CodeBefore == nil || *got[1].CodeBefore {
+		t.Errorf("entries = %+v, want the second in time: the branch is newer than the first", got)
+	}
+}
+
+func TestSkillsRecordWhenGitCannotTellTheBranchsAge(t *testing.T) {
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	failingGit(t, "reflog show")
+	r.record(load(r.clone, "greet:hello", nil))
+	if got := r.entries(); len(got) != 1 || got[0].CodeBefore != nil {
+		t.Errorf("entries = %+v, want one with no answer on the code", got)
+	}
+}
+
 // What was recorded before says whether the code came first or a review started, so without it the timing isn't known.
 func TestSkillsRecordWhenItCannotReadWhatCameBefore(t *testing.T) {
 	if os.Getuid() == 0 {

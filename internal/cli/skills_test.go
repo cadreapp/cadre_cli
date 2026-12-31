@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -204,6 +205,49 @@ func TestSkillsTrackWhenGitCannotWrite(t *testing.T) {
 
 	if code := r.run("skills", "track", "wish-reminders/3"); code != 1 || r.out.Len() != 0 || r.errb.Len() == 0 {
 		t.Errorf("code = %d, stdout %q, stderr %q, want git's refusal", code, r.out, r.errb)
+	}
+}
+
+func TestSkillsTrackForTheOrganizationNamed(t *testing.T) {
+	r := newSkillsRig(t)
+	f := newFakeCadre(t, func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, wishReminders) })
+	r.harness = pickHarness(t, f, withLogins("colette", "northwind"), nil)
+
+	if code := r.run("skills", "track", "wish-reminders/3", "--org", "northwind"); code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, r.errb)
+	}
+	if got := r.tracked("wish-reminders-3"); got != "northwind/wish-reminders/3" {
+		t.Errorf("tracked = %q, want northwind's", got)
+	}
+	if got := f.to("colette.cadre.test"); len(got) != 0 {
+		t.Errorf("colette got %v, want nothing", got)
+	}
+}
+
+// failingGit puts a git first on PATH that fails the call whose arguments hold call, and runs the real one otherwise.
+func failingGit(t *testing.T, call string) {
+	t.Helper()
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	writeStub(t, dir, "git", `case "$*" in *"`+call+`"*) echo "git can't tell" >&2; exit 128;; esac
+exec `+realGit+` "$@"`)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+// Without the current branch or the default one, cadre can't be sure it isn't main that it would track.
+func TestSkillsTrackWhenGitCannotTellTheBranch(t *testing.T) {
+	for _, call := range []string{"branch --show-current", "for-each-ref"} {
+		t.Run(call, func(t *testing.T) {
+			r := newSkillsRig(t)
+			failingGit(t, call)
+			r.assertOutput(t, r.run("skills", "track", "wish-reminders/3"), 1, "", "git can't tell\n")
+			if got := r.tracked("wish-reminders-3"); got != "" {
+				t.Errorf("tracked = %q, want nothing written", got)
+			}
+		})
 	}
 }
 
