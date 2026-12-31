@@ -88,6 +88,8 @@ func TestSkillsSeenCheck(t *testing.T) {
 		line("user", r.clone, "13:09", answered("toolu_milestone_4", false), nil),
 		line("assistant", r.clone, "13:10", called("toolu_again", "greet:hello"), nil),
 		line("user", r.clone, "13:10", answered("toolu_again", false), nil),
+		line("assistant", r.clone, "13:16", called("toolu_twice", "greet:hello"), nil),
+		line("user", r.clone, "13:16", answered("toolu_twice", false), nil),
 		line("assistant", r.clone, "13:11", otherTool, nil),
 		line("user", r.clone, "13:11", answered("toolu_tool", false), nil),
 		line("assistant", r.clone, "13:12", called("toolu_wave", "greet:wave"), nil),
@@ -124,7 +126,7 @@ func TestSkillsSeenCheck(t *testing.T) {
 	_, got, _ := strings.Cut(r.out.String(), "\n\nThe hooks missed")
 	got = "\nThe hooks missed" + got
 	const want = "\nThe hooks missed:\n  Dec 29 13:00  greet:sub\n  Dec 29 13:30  greet:hello\n  Dec 29 14:03  greet:missed\n" +
-		"  Dec 29 14:10  greet:hello\n  Dec 29 14:13  greet:wave\n  Dec 29 14:14  greet:bow\n  Dec 29 14:15  greet:bow\n"
+		"  Dec 29 14:10  greet:hello\n  Dec 29 14:13  greet:wave\n  Dec 29 14:14  greet:bow\n  Dec 29 14:15  greet:bow\n  Dec 29 14:16  greet:hello\n"
 	if got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}

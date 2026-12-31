@@ -164,6 +164,20 @@ func TestSkillsReviewWithoutWhatItNeeds(t *testing.T) {
 	}
 }
 
+func TestSkillsReviewForgetsAfterNinetyDays(t *testing.T) {
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	if err := outbox.Write(r.outbox(), outbox.Entry{Kind: outbox.Seen, At: time.Now().AddDate(0, 0, -91)}); err != nil {
+		t.Fatal(err)
+	}
+	if code := r.run("skills", "review", "--file", r.reviewOf(followedSkill)); code != 0 {
+		t.Fatalf("code = %d, stderr %q", code, r.errb)
+	}
+	if got := r.entries(); len(got) != 1 || got[0].Kind != outbox.Reviewed {
+		t.Errorf("entries = %+v, want the review alone", got)
+	}
+}
+
 func TestSkillsReviewWhereItCannotWrite(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")

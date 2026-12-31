@@ -3,6 +3,7 @@ package hook_test
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -161,11 +162,6 @@ func TestFingerprint(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"a link inside": func(_ *rig, folder string) {
-			if err := os.Symlink("SKILL.md", filepath.Join(folder, "link.md")); err != nil {
-				t.Fatal(err)
-			}
-		},
 		"files a script or the Finder left": func(r *rig, folder string) {
 			r.write(filepath.Join(folder, "scripts", "__pycache__", "x.pyc"), "x")
 			r.write(filepath.Join(folder, ".DS_Store"), "x")
@@ -182,6 +178,11 @@ func TestFingerprint(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"a link inside": func(_ *rig, folder string) {
+			if err := os.Symlink("SKILL.md", filepath.Join(folder, "link.md")); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"text moved from a file to its name": func(r *rig, folder string) {
 			if err := os.Remove(filepath.Join(folder, "references", "a.md")); err != nil {
 				t.Fatal(err)
@@ -192,6 +193,115 @@ func TestFingerprint(t *testing.T) {
 		if got := fingerprintOf(t, change); got == want || got == "" {
 			t.Errorf("%s: %q, want another", name, got)
 		}
+	}
+}
+
+func TestFingerprintOfALinkIsWhereItGoes(t *testing.T) {
+	t.Parallel()
+	to := func(target string) string {
+		return fingerprintOf(t, func(_ *rig, folder string) {
+			if err := os.Symlink(target, filepath.Join(folder, "link.md")); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	if a, b := to("SKILL.md"), to("references/a.md"); a == b || a == "" || b == "" {
+		t.Errorf("%q and %q, want two fingerprints", a, b)
+	}
+}
+
+// The text is somewhere else, where neither the folder's files nor its commits say how it changed.
+func TestASkillWhoseTextIsALink(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.write(filepath.Join(r.checkout, "shared", "rules.md"), "rules")
+	r.write(filepath.Join(r.checkout, ".claude", "skills", "rules", "notes.md"), "notes")
+	if err := os.Symlink("../../../shared/rules.md", filepath.Join(r.checkout, ".claude", "skills", "rules", "SKILL.md")); err != nil {
+		t.Fatal(err)
+	}
+	r.commit()
+	want := outbox.Skill{Name: "rules", Repository: "https://github.com/acme/api", Folder: ".claude/skills/rules"}
+	if got, ok := r.find(r.checkout, "rules"); !ok || got != want {
+		t.Errorf("%+v, %t\nwant %+v", got, ok, want)
+	}
+}
+
+func TestAPersonalCommandInAFolder(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.install("greet@acme", "1.0.0", "")
+	r.write(filepath.Join(r.claude, "commands", "parallel", "cleanup.md"), "mine")
+	r.write(filepath.Join(r.claude, "commands", "greet", "mine.md"), "mine")
+	r.write(filepath.Join(r.claude, "commands", "a", "b", "c.md"), "mine")
+	r.write(filepath.Join(r.worktree, ".claude", "commands", "local", "run.md"), "not committed")
+	r.write(filepath.Join(r.checkout, "web", ".claude", "skills", "secret", "SKILL.md"), "not committed")
+	for _, name := range []string{"parallel:cleanup", "greet:mine", "a:b:c"} {
+		if got, ok := r.find(r.checkout, name); ok {
+			t.Errorf("%s: %+v, want none", name, got)
+		}
+	}
+	if got, ok := r.find(r.worktree, "local:run"); ok {
+		t.Errorf("the project's command: %+v, want none", got)
+	}
+	if got, ok := r.find(r.checkout, "web:secret"); ok {
+		t.Errorf("a skill that isn't committed: %+v, want none", got)
+	}
+	r.commit()
+	if got, ok := r.find(r.checkout, "web:secret"); !ok || got.Folder != "web/.claude/skills/secret" {
+		t.Errorf("once committed: %+v, %t", got, ok)
+	}
+}
+
+// Claude Code keeps the skills of the project it started in, wherever the agent goes from there.
+func TestACommittedSkillOfTheSessionsProject(t *testing.T) {
+	t.Parallel()
+	text := func(r *rig, checkout, skill, text string) {
+		r.write(filepath.Join(checkout, ".claude", "skills", skill, "SKILL.md"), text)
+	}
+	r := newRig(t)
+	text(r, r.checkout, "same", "same")
+	text(r, r.checkout, "edited", "one")
+	text(r, r.checkout, "main-only", "main")
+	r.commit()
+	run := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	text(r, r.worktree, "same", "same")
+	text(r, r.worktree, "edited", "two")
+	text(r, r.worktree, "worktree-only", "worktree")
+	run(r.worktree, "add", "-A")
+	run(r.worktree, "commit", "-m", "skills")
+
+	// The session started in the main checkout, and the agent is in the worktree.
+	r.agentIn = r.worktree
+	if got, ok := r.find(r.checkout, "same"); !ok || got.Fingerprint == "" || got.Commit == "" {
+		t.Errorf("the same text in both: %+v, %t", got, ok)
+	}
+	want := outbox.Skill{Name: "edited", Repository: "https://github.com/acme/api", Folder: ".claude/skills/edited"}
+	if got, ok := r.find(r.checkout, "edited"); !ok || got != want {
+		t.Errorf("another text in each: %+v, %t\nwant %+v", got, ok, want)
+	}
+	for _, name := range []string{"main-only", "worktree-only"} {
+		if got, ok := r.find(r.checkout, name); !ok || got.Fingerprint == "" {
+			t.Errorf("%s: %+v, %t, want it found", name, got, ok)
+		}
+	}
+
+	// It started in another repository, whose skills aren't this one's.
+	other := filepath.Join(filepath.Dir(r.checkout), "other")
+	text(r, other, "same", "same")
+	run(other, "init", "-b", "main")
+	run(other, "remote", "add", "origin", "https://github.com/acme/other.git")
+	run(other, "add", "-A")
+	run(other, "commit", "-m", "skills")
+	r.agentIn = r.checkout
+	if got, ok := r.find(other, "same"); ok {
+		t.Errorf("another repository's: %+v, want none", got)
 	}
 }
 

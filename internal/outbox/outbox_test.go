@@ -1,6 +1,7 @@
 package outbox_test
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -47,7 +48,7 @@ func mustWrite(t *testing.T, dir string, e outbox.Entry) {
 
 func mustRead(t *testing.T, dir string) ([]outbox.Entry, int) {
 	t.Helper()
-	entries, skipped, err := outbox.Read(dir)
+	entries, skipped, err := outbox.Read(context.Background(), dir)
 	if err != nil {
 		t.Fatalf("Read: %v", err)
 	}
@@ -172,6 +173,16 @@ func TestReadWithoutAFolder(t *testing.T) {
 	}
 }
 
+func TestReadStopsWhenTimeIsUp(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "skills")
+	mustWrite(t, dir, seen(noon))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got, _, err := outbox.Read(ctx, dir); !errors.Is(err, context.Canceled) {
+		t.Errorf("Read = %v, %v, want the context's error", got, err)
+	}
+}
+
 func TestAFolderThatIsAFileIsAnError(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "skills")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
@@ -180,11 +191,30 @@ func TestAFolderThatIsAFileIsAnError(t *testing.T) {
 	if err := outbox.Write(file, seen(noon)); err == nil {
 		t.Error("Write gave no error")
 	}
-	if _, _, err := outbox.Read(file); err == nil {
+	if _, _, err := outbox.Read(context.Background(), file); err == nil {
 		t.Error("Read gave no error")
 	}
 	if err := outbox.Prune(file, noon); err == nil {
 		t.Error("Prune gave no error")
+	}
+}
+
+func TestPruneRemovesWhatAStoppedWriteLeft(t *testing.T) {
+	dir := t.TempDir()
+	for name, at := range map[string]time.Time{".skill-1.tmp": noon.Add(-time.Second), ".skill-2.tmp": noon.Add(time.Second), ".mine.tmp": noon.Add(-time.Hour)} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := outbox.Prune(dir, noon); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); !reflect.DeepEqual(got, []string{".mine.tmp", ".skill-2.tmp"}) {
+		t.Errorf("files = %q, want the old one gone", got)
 	}
 }
 

@@ -870,7 +870,7 @@ func TestSkillsReviewIsDocumentedInStep(t *testing.T) {
 		}
 	}
 	record := squashed(helpFor(t, srv, "help", "skills", "record"))
-	for _, want := range []string{"hook", "prints nothing", "exits 0", "90 days", "never sent", "personal"} {
+	for _, want := range []string{"hook", "prints nothing", "exits 0", "90 days", "never sent", "Neither a personal skill, nor what you write to the agent, nor what a skill is given"} {
 		if !strings.Contains(record, want) {
 			t.Errorf("the help of skills record doesn't say %q", want)
 		}

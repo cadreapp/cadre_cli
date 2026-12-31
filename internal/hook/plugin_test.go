@@ -1,6 +1,7 @@
 package hook_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"os"
@@ -36,6 +37,7 @@ type rig struct {
 	checkout string
 	worktree string
 	process  string
+	agentIn  string // where the agent is, the project itself when empty
 	rows     map[string][]map[string]any
 	known    map[string]any
 }
@@ -137,7 +139,7 @@ func (r *rig) find(project, name string) (outbox.Skill, bool) {
 	r.t.Helper()
 	r.writeJSON(filepath.Join(r.claude, "plugins", "installed_plugins.json"), map[string]any{"version": 2, "plugins": r.rows})
 	r.writeJSON(filepath.Join(r.claude, "plugins", "known_marketplaces.json"), r.known)
-	checkout, err := git.OpenAt(context.Background(), project)
+	checkout, err := git.OpenAt(context.Background(), cmp.Or(r.agentIn, project))
 	if err != nil {
 		r.t.Fatal(err)
 	}
@@ -339,6 +341,9 @@ func TestWhereAPluginComesFrom(t *testing.T) {
 		{"another kind", acme, map[string]any{"source": "npm", "package": "greet"}, "", ""},
 		{"a name for a folder", acme, "greet", "", ""},
 		{"an address that isn't one", acme, map[string]any{"source": "url", "url": "/tmp/greet"}, "", ""},
+		{"an ssh alias", acme, map[string]any{"source": "url", "url": "git@github.com-work:acme/greet.git"}, "", ""},
+		{"an ssh alias of one word", acme, map[string]any{"source": "url", "url": "git@work:acme/greet.git"}, "", ""},
+		{"a web server of one word", acme, map[string]any{"source": "url", "url": "https://gitlab/acme/greet.git"}, "https://gitlab/acme/greet", "skills/hello"},
 		{"a token after the path", acme, map[string]any{"source": "url", "url": "https://git.acme.com/acme/greet?token=ken"}, "", ""},
 		{"a server without https", acme, map[string]any{"source": "url", "url": "http://git.acme.com/acme/greet"}, "http://git.acme.com/acme/greet", "skills/hello"},
 		{"an ssh address with a port", acme, map[string]any{"source": "url", "url": "ssh://git@gitlab.acme.com:2222/acme/greet.git"},
@@ -386,6 +391,19 @@ func TestAMarketplaceOnThisComputer(t *testing.T) {
 	r.marketplace("acme", local, "greet", "./greet")
 	if got, ok := r.find(r.checkout, "greet:hello"); !ok || got != (outbox.Skill{Name: "greet:hello", Marketplace: "acme"}) {
 		t.Errorf("its own plugin runs from its folder: %+v, %t, want no version", got, ok)
+	}
+
+	r.marketplace("acme", local, "greet", "greet")
+	if got, _ := r.find(r.checkout, "greet:hello"); got.Version != "" {
+		t.Errorf("a source written another way: %+v, want no version", got)
+	}
+	r.marketplace("acme", local, "renamed", "./greet")
+	if got, _ := r.find(r.checkout, "greet:hello"); got.Version != "" {
+		t.Errorf("no longer in the catalog: %+v, want no version", got)
+	}
+	r.marketplace("acme", map[string]any{"source": "file", "path": "/home/ada/marketplace.json"}, "greet", "./greet")
+	if got, _ := r.find(r.checkout, "greet:hello"); got.Version != "" {
+		t.Errorf("a catalog that is a file: %+v, want no version", got)
 	}
 
 	r.marketplace("acme", local, "greet", map[string]any{"source": "github", "repo": "globex/greet"})

@@ -308,9 +308,11 @@ plugin's nor committed in the repo is left out.`,
 				forms:   []string{"--agent claude"},
 				about: `The cadre plugin runs it as a hook when a skill loads, with what Claude Code
 gives a hook on stdin. On a branch tracked with cadre skills track, it writes
-down the skill, its version and the time, on this computer, for 90 days: it is
-never sent. A personal skill is not recorded, nor is anything you typed. So that
-it can't get in the way, it prints nothing and exits 0 whatever happens.`,
+down the skill, its version and the time, on this computer: it is never sent.
+Neither a personal skill, nor what you write to the agent, nor what a skill is
+given is recorded. What is over 90 days old goes when something is next
+recorded. So that it can't get in the way, it prints nothing and exits 0
+whatever happens.`,
 				flags:    []helpRow{{"--agent <name>", "The agent whose hook runs it: claude"}},
 				examples: []string{"cadre skills record --agent claude < hook.json"},
 			},

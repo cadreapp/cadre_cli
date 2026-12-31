@@ -155,6 +155,51 @@ func TestSkillsRecordAfterAReviewStarted(t *testing.T) {
 	}
 }
 
+func TestSkillsRecordRemembersThatCodeCameFirst(t *testing.T) {
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	code := filepath.Join(r.clone, "code.go")
+	r.write(code, "code")
+	r.record(load(r.clone, "greet:hello", nil))
+	if err := os.Remove(code); err != nil {
+		t.Fatal(err)
+	}
+	r.record(load(r.clone, "greet:hello", nil)) // as once the branch is merged: nothing shows
+	mustGit(t, r.clone, "switch", "-c", "other")
+	mustGit(t, r.clone, "config", "branch.other.cadreMilestone", "colette/wish-reminders/3")
+	r.record(load(r.clone, "greet:hello", nil))
+	r.track("colette/wish-reminders/4")
+	mustGit(t, r.clone, "switch", "wish-reminders-3")
+	r.record(load(r.clone, "greet:hello", nil))
+
+	var got []bool
+	for _, e := range r.entries() {
+		got = append(got, e.CodeBefore != nil && *e.CodeBefore)
+	}
+	if want := []bool{true, true, false, false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("late = %v, want %v: the branch's own code, for that milestone", got, want)
+	}
+}
+
+// What was recorded before says whether the code came first or a review started, so without it the timing isn't known.
+func TestSkillsRecordWhenItCannotReadWhatCameBefore(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	if err := os.MkdirAll(r.outbox(), 0o300); err != nil {
+		t.Fatal(err)
+	}
+	r.record(load(r.clone, "greet:hello", nil))
+	if err := os.Chmod(r.outbox(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.entries(); len(got) != 1 || got[0].CodeBefore != nil {
+		t.Errorf("entries = %+v, want one with no answer on the code", got)
+	}
+}
+
 func TestSkillsRecordForgetsAfterNinetyDays(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")
@@ -187,6 +232,9 @@ func TestSkillsRecordWritesNothing(t *testing.T) {
 		{name: "outside a checkout", input: func(r *skillsRig) string { return load(r.t.TempDir(), "greet:hello", nil) }},
 		{name: "a folder that is gone", input: func(r *skillsRig) string { return load(filepath.Join(r.clone, "gone"), "greet:hello", nil) }},
 		{name: "no folder", input: func(r *skillsRig) string { return load("", "greet:hello", nil) }},
+		{name: "a personal command", setUp: func(r *skillsRig) {
+			r.write(filepath.Join(r.claude, "commands", "greet", "hello.md"), "mine")
+		}},
 		{name: "a personal skill", input: func(r *skillsRig) string { return load(r.clone, "my-notes", nil) }},
 		{name: "bad JSON", input: func(*skillsRig) string { return "{" }},
 		{name: "another agent", args: []string{"--agent", "codex"}},
@@ -235,7 +283,7 @@ func TestSkillsRecordWhereItCannotWrite(t *testing.T) {
 	r.record(load(r.clone, "greet:hello", nil)) // no home folder
 }
 
-// A git that takes too long leaves what it would have said out, and the load is kept.
+// A git that takes too long, or a program it started, leaves what it would have said out, and the load is kept.
 func TestSkillsRecordWhenGitIsSlow(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")
@@ -245,7 +293,7 @@ func TestSkillsRecordWhenGitIsSlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	writeStub(t, dir, "git", `case "$*" in *merge-base*) exec sleep 20;; esac
+	writeStub(t, dir, "git", `case "$*" in *merge-base*) sleep 20;; esac
 exec `+realGit+` "$@"`)
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	started := time.Now()

@@ -1,9 +1,12 @@
 package git_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -36,6 +39,36 @@ func TestOpenAtFindsTheTopLevelOfAnotherFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	sameDir(t, openAt(t, sub).Dir, dir)
+}
+
+// A repository can hold a folder laid out as a bare one, whose config is its author's: git runs the programs it names.
+func TestOpenAtRefusesARepositoryInAFolderOfAnother(t *testing.T) {
+	dir := repo(t)
+	inner := filepath.Join(dir, "fixtures", "demo")
+	run(t, dir, "init", "--bare", "-b", "main", inner)
+	ran := filepath.Join(t.TempDir(), "ran")
+	run(t, inner, "config", "core.bare", "false")
+	run(t, inner, "config", "core.fsmonitor", "touch "+ran+"; false")
+	run(t, inner, "config", "filter.x.clean", "touch "+ran+"; cat")
+
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(inner, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ folder, worktree string }{
+		{inner, "."}, {filepath.Join(inner, "objects"), "."}, {link, "."}, {inner, "../.."},
+	} {
+		run(t, inner, "config", "core.worktree", c.worktree)
+		folder := c.folder
+		c, err := git.OpenAt(context.Background(), folder)
+		if !errors.Is(err, git.ErrNotACheckout) {
+			t.Errorf("OpenAt(%s) = %+v, %v, want ErrNotACheckout", folder, c, err)
+			_, _ = c.Clean(context.Background())
+			if _, err := os.Stat(ran); err == nil {
+				t.Error("and git ran the folder's own program")
+			}
+		}
+	}
 }
 
 func TestMilestoneFollowsItsBranch(t *testing.T) {
@@ -161,6 +194,85 @@ func TestCodeChanged(t *testing.T) {
 				t.Errorf("CodeChanged = %t, %v, want %t", got, err, c.want)
 			}
 		})
+	}
+}
+
+// A branch merged with a merge commit has no change left to show, though it had code.
+func TestCodeChangedOnceTheBranchIsMerged(t *testing.T) {
+	origin, work := clone(t)
+	run(t, work, "switch", "-c", "feature")
+	commitIn(t, work, "lib/code.go")
+	run(t, work, "switch", "main")
+	run(t, work, "merge", "--no-ff", "-m", "merge", "feature")
+	run(t, work, "push", origin, "main")
+	run(t, work, "fetch", "origin")
+	run(t, work, "switch", "feature")
+	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || !got {
+		t.Errorf("CodeChanged = %t, %v, want true", got, err)
+	}
+
+	run(t, work, "switch", "-c", "fresh", "origin/main")
+	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || got {
+		t.Errorf("on a new branch: %t, %v, want false", got, err)
+	}
+}
+
+// The hook asks while the agent works: git must neither wait for the index nor take it.
+func TestWhatTheHookAsksLeavesTheIndexAlone(t *testing.T) {
+	_, work := clone(t)
+	run(t, work, "switch", "-c", "feature")
+	commitIn(t, work, "docs/skill/SKILL.md")
+	old := time.Now().Add(-time.Hour)
+	for _, name := range []string{"first.txt", "docs/skill/SKILL.md"} {
+		if err := os.Chtimes(filepath.Join(work, name), old, old); err != nil { // another date, the same text
+			t.Fatal(err)
+		}
+	}
+	index := filepath.Join(work, ".git", "index")
+	before, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := openAt(t, work)
+
+	if got, err := c.CodeChanged(context.Background()); err != nil || got {
+		t.Errorf("CodeChanged = %t, %v, want false", got, err)
+	}
+	if got, err := c.LastCommit(context.Background(), "docs/skill"); err != nil || got != run(t, work, "rev-parse", "HEAD") {
+		t.Errorf("LastCommit = %q, %v, want HEAD", got, err)
+	}
+
+	after, err := os.ReadFile(index)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("git wrote the index")
+	}
+}
+
+// A partial clone fetches what it lacks when git asks for it, which the hook must never do.
+func TestCodeChangedFetchesNothing(t *testing.T) {
+	origin, _ := clone(t)
+	run(t, origin, "config", "uploadpack.allowFilter", "true")
+	work := filepath.Join(t.TempDir(), "partial")
+	run(t, origin, "clone", "--filter=blob:none", "--no-checkout", "file://"+origin, work)
+	// first.txt's text was never fetched, and telling whether it was renamed takes it.
+	run(t, work, "update-ref", "refs/heads/feature", "HEAD")
+	run(t, work, "symbolic-ref", "HEAD", "refs/heads/feature")
+	commit(t, work, "moved.txt")
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+
+	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || !got {
+		t.Errorf("CodeChanged = %t, %v, want true", got, err)
+	}
+	text, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(text), "fetch") {
+		t.Errorf("git fetched:\n%s", text)
 	}
 }
 

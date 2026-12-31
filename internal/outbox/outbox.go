@@ -3,6 +3,7 @@
 package outbox
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -83,6 +84,9 @@ func Dir(getenv func(string) string) (string, error) {
 	return filepath.Join(filepath.Dir(configFile), "skills"), nil
 }
 
+// What the name of a file being written starts and ends with.
+const tmpPrefix, tmpSuffix = ".skill-", ".tmp"
+
 // Write adds e to dir, whole or not at all, in a file only the person can read. Writes at the same time each get a
 // file of their own.
 func Write(dir string, e Entry) error {
@@ -96,7 +100,7 @@ func Write(dir string, e Entry) error {
 		return err
 	}
 	// os.CreateTemp makes the file 0600.
-	tmp, err := os.CreateTemp(dir, ".skill-*.tmp")
+	tmp, err := os.CreateTemp(dir, tmpPrefix+"*"+tmpSuffix)
 	if err != nil {
 		return err
 	}
@@ -112,8 +116,8 @@ func Write(dir string, e Entry) error {
 }
 
 // Read is every entry in dir, the oldest first, and how many files it skipped because they are damaged or in a format
-// this cadre doesn't know. A missing dir has none.
-func Read(dir string) (entries []Entry, skipped int, err error) {
+// this cadre doesn't know. A missing dir has none. When ctx ends first, the error is the context's.
+func Read(ctx context.Context, dir string) (entries []Entry, skipped int, err error) {
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, nil
@@ -122,6 +126,9 @@ func Read(dir string) (entries []Entry, skipped int, err error) {
 		return nil, 0, err
 	}
 	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return nil, 0, err
+		}
 		if filepath.Ext(file.Name()) != ".json" {
 			continue
 		}
@@ -154,7 +161,8 @@ func read(path string) (Entry, error) {
 	return e, nil
 }
 
-// Prune deletes the entries of dir written before the time before, going by their names. Any other file stays.
+// Prune deletes the entries of dir written before the time before, and what a Write stopped halfway left then. Any other
+// file stays.
 func Prune(dir string, before time.Time) error {
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -165,16 +173,23 @@ func Prune(dir string, before time.Time) error {
 	}
 	var errs []error
 	for _, file := range files {
-		if at, ok := writtenAt(file.Name()); ok && at.Before(before) {
+		if at, ok := writtenAt(file); ok && at.Before(before) {
 			errs = append(errs, os.Remove(filepath.Join(dir, file.Name())))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// writtenAt is the time in an entry's file name. It is false for the name of any other file.
-func writtenAt(name string) (time.Time, bool) {
-	name, isJSON := strings.CutSuffix(name, ".json")
+// writtenAt is when file was written: for an entry, the time in its name. It is false for a file that Write doesn't make.
+func writtenAt(file fs.DirEntry) (time.Time, bool) {
+	if strings.HasPrefix(file.Name(), tmpPrefix) && strings.HasSuffix(file.Name(), tmpSuffix) {
+		info, err := file.Info()
+		if err != nil {
+			return time.Time{}, false // the Write that made it has ended
+		}
+		return info.ModTime(), true
+	}
+	name, isJSON := strings.CutSuffix(file.Name(), ".json")
 	digits, _, hasDash := strings.Cut(name, "-")
 	nanoseconds, err := strconv.ParseInt(digits, 10, 64)
 	return time.Unix(0, nanoseconds), isJSON && hasDash && err == nil

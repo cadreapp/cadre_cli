@@ -136,9 +136,9 @@ func TestSkillsSeenOfOneSkill(t *testing.T) {
 		{"nothing known", func(r *skillsRig) {
 			r.seen("14:00", outbox.Skill{Name: "greet:hello"}, func(e *outbox.Entry) { e.CodeBefore = nil })
 		}, "greet:hello\n  version not known, first loaded Dec 29 14:00 by the agent, timing not known\n  Not reviewed yet\n"},
-		{"a committed skill with changes", func(r *skillsRig) {
+		{"a committed skill whose commit isn't known", func(r *skillsRig) {
 			r.seen("14:00", outbox.Skill{Name: "ash", Folder: ".claude/skills/ash", Fingerprint: "f1"}, nil)
-		}, "ash\n  committed, with changes since, first loaded Dec 29 14:00 by the agent, in time\n  Not reviewed yet\n"},
+		}, "ash\n  committed, commit not known, first loaded Dec 29 14:00 by the agent, in time\n  Not reviewed yet\n"},
 		{"the newest verdict wins, on a skill nobody saw", func(r *skillsRig) {
 			r.reviewed("15:00", version("1.0.0", "f1", ""), outbox.Followed, 1)
 			r.reviewed("14:00", version("1.0.0", "f1", ""), outbox.Nothing, 0)

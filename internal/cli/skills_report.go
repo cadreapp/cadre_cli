@@ -37,7 +37,7 @@ func runSkillsSeen(env Env, asJSON bool, org string, args []string) int {
 	if err != nil {
 		return fail(env, err)
 	}
-	all, skipped, err := outbox.Read(dir)
+	all, skipped, err := outbox.Read(ctx, dir)
 	if err != nil {
 		return fail(env, err)
 	}
@@ -182,7 +182,7 @@ func versionText(skill outbox.Skill) string {
 	if skill.Marketplace == "" && skill.Folder != "" {
 		version = "committed"
 		if skill.Commit == "" {
-			return version + ", with changes since"
+			return version + ", commit not known"
 		}
 	}
 	if skill.Commit == "" {

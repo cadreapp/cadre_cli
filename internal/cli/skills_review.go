@@ -108,6 +108,7 @@ func recordReview(ctx context.Context, env Env, asJSON bool, checkout git.Checko
 		}
 		recorded = append(recorded, review.Skill)
 	}
+	_ = outbox.Prune(dir, entry.At.AddDate(0, 0, -keptDays)) // the review is recorded all the same
 
 	if asJSON {
 		return printJSON(&session{env: env}, struct {

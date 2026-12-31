@@ -69,10 +69,11 @@ func recordLoad(env Env, load hook.Load) {
 	entry := milestone.entry(outbox.Seen, now, repoName(names), branch, skill)
 	entry.Subagent, entry.Typed = load.Subagent, load.Typed
 	entry.Conversation, entry.Call = load.Conversation, load.Call
-	if changed, err := checkout.CodeChanged(ctx); err == nil {
-		entry.CodeBefore = &changed
+	// What came before tells the timing too, so without it the timing isn't known.
+	if before, _, err := outbox.Read(ctx, dir); err == nil {
+		entry.AfterReview = reviewStarted(before, load.Conversation)
+		entry.CodeBefore = codeBefore(ctx, checkout, before, entry)
 	}
-	entry.AfterReview = reviewStarted(dir, load.Conversation)
 	// There is nobody to tell when either fails.
 	_ = outbox.Write(dir, entry)
 	_ = outbox.Prune(dir, now.AddDate(0, 0, -keptDays))
@@ -124,9 +125,23 @@ func claudeDir(env Env) string {
 
 // reviewStarted is whether a review has started in the conversation, going by the skills recorded in it. Nothing says
 // where a review ends.
-func reviewStarted(dir, conversation string) bool {
-	entries, _, _ := outbox.Read(dir) // without a folder, nothing was recorded
-	return slices.ContainsFunc(entries, func(e outbox.Entry) bool {
+func reviewStarted(before []outbox.Entry, conversation string) bool {
+	return slices.ContainsFunc(before, func(e outbox.Entry) bool {
 		return e.Conversation == conversation && e.Skill.Name == reviewSkill
 	})
+}
+
+// codeBefore is whether the branch had code changes when load happened, or nil when git can't tell. Once it had some, it
+// always has: a merge can hide them from git.
+func codeBefore(ctx context.Context, checkout git.Checkout, before []outbox.Entry, load outbox.Entry) *bool {
+	changed := slices.ContainsFunc(before, func(e outbox.Entry) bool {
+		return milestoneOf(e) == milestoneOf(load) && e.Repo == load.Repo && e.Branch == load.Branch && e.CodeBefore != nil && *e.CodeBefore
+	})
+	if !changed {
+		var err error
+		if changed, err = checkout.CodeChanged(ctx); err != nil {
+			return nil
+		}
+	}
+	return &changed
 }

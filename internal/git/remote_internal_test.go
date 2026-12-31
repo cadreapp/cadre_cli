@@ -40,3 +40,16 @@ func TestServerStopsWaitingForSSH(t *testing.T) {
 		})
 	}
 }
+
+func TestIsInWhenItCannotTell(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	if !isIn(missing, t.TempDir()) {
+		t.Error("a folder that isn't there: false, want true")
+	}
+	if !isIn(t.TempDir(), missing) {
+		t.Error("in a folder that isn't there: false, want true")
+	}
+	if isIn(t.TempDir(), t.TempDir()) {
+		t.Error("in another folder: true, want false")
+	}
+}

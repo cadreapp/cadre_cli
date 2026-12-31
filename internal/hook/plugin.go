@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -220,6 +221,7 @@ func (f Finder) source(p plugin) (from source, local bool) {
 		} `json:"plugins"`
 	}
 	readJSON(filepath.Join(marketplace.Location, ".claude-plugin", "marketplace.json"), &catalog)
+	local = marketplace.Source.Kind == "directory" || marketplace.Source.Kind == "file"
 	for _, entry := range catalog.Plugins {
 		if entry.Name != p.name {
 			continue
@@ -227,15 +229,15 @@ func (f Finder) source(p plugin) (from source, local bool) {
 		var folder string
 		if json.Unmarshal(entry.Source, &folder) == nil {
 			if !strings.HasPrefix(folder, "./") {
-				return source{}, false
+				return source{}, local
 			}
-			return marketplace.Source.at(folder), marketplace.Source.Kind == "directory"
+			return marketplace.Source.at(folder), local
 		}
 		var elsewhere marketplaceSource
 		_ = json.Unmarshal(entry.Source, &elsewhere) // what isn't a source names no kind
 		return elsewhere.at(elsewhere.Path), false
 	}
-	return source{}, false
+	return source{}, local
 }
 
 // at is folder in the repository m names, or none for a kind that names none.
@@ -259,9 +261,12 @@ func at(address, folder string) source {
 	return source{repositoryAddress(address), folder}
 }
 
+// domain is a server's name on the web. An ssh alias, such as work or github.com-work, stands for another server.
+var domain = regexp.MustCompile(`\.[a-z0-9]+$`)
+
 // repositoryAddress is the web address of the repository that a git address names, such as https://github.com/a/b,
 // without a user name, a password or .git. It is empty for a local folder and for an address that can't be read for
-// sure, or that could hold a password typed in the wrong place.
+// sure, could be an ssh alias's, or could hold a password typed in the wrong place.
 func repositoryAddress(address string) string {
 	remote, ok := git.ParseRemote(address)
 	if !ok || remote.Host == "" || !strings.Contains(remote.Path, "/") || strings.ContainsAny(remote.Path, "@?#") {
@@ -273,6 +278,8 @@ func repositoryAddress(address string) string {
 		if port := web.Port(); port != "" {
 			host += ":" + port
 		}
+	} else if !domain.MatchString(host) {
+		return ""
 	}
 	return scheme + "://" + host + "/" + remote.Path
 }

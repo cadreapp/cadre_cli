@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -100,7 +101,7 @@ func (r *skillsRig) outbox() string { return filepath.Join(filepath.Dir(r.cfgPat
 // entries are the entries recorded, the oldest first.
 func (r *skillsRig) entries() []outbox.Entry {
 	r.t.Helper()
-	entries, skipped, err := outbox.Read(r.outbox())
+	entries, skipped, err := outbox.Read(context.Background(), r.outbox())
 	if err != nil || skipped != 0 {
 		r.t.Fatalf("Read: %d skipped, %v", skipped, err)
 	}
