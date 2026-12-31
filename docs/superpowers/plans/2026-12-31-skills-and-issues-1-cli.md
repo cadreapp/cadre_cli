@@ -313,6 +313,7 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 2, a165eb0, the fixes alone: 2 important and 2 minor. A fix of round 1 made a merged branch without code read late; its timing is now not known. Fixed but for one, ruled out below.
 - Round 3, fa56ce3, the fixes alone: clean, but for one unlikely case, ruled out below.
 - The review companion, d4ce685, on [the pull request](https://github.com/cadreapp/cadre_cli/pull/51#issuecomment-8261382789), its passes by the session that wrote the code: 5 important, 3 minor and a question. A milestone started again under the same branch name read late from its first skill. All fixed but the question, F-09, which is David's to answer.
+- Round 4, c2c30de, the companion's fixes alone, by the reviewer of rounds 1 to 3: 1 important, in a call as old as round 1. With git's `log.showSignature` on, a committed skill's commit held the signer's address. Fixed, and proven by its test.
 - The break check before the pull request: 345 breaks, 345 caught. It dropped four checks that did nothing, and filled the gaps in the tests.
 
 **Rulings,** each with what it costs if it is wrong:
@@ -326,6 +327,7 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - In a shallow clone, a committed skill's commit is the oldest one there. It holds the same text, but isn't the one that changed it.
 - Code merged by fast-forward reads "in time" when no skill was recorded while it was written.
 - Private skills in a folder between the one a session started in and the top of the repo aren't looked for. Such a name would be recorded.
+- A branch restarted in place, with `git switch -C`, keeps its reflog, so it stays late once it had code. One deleted and made again starts afresh.
 - `skills seen` deletes nothing. An entry over 90 days old stays until the next one is recorded.
 - `record` and `review` each have their own file: 12 code files, not 10. The README's limit went from 73 to 74 lines, for one row.
 - `track` wasn't run against the real Cadre from the built binary: Little Snitch holds unknown programs on this Mac. Its request is the one `cadre status` makes.
