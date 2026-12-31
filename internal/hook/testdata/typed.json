@@ -1,0 +1,13 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "transcript_path": "/home/ada/.claude/projects/-home-ada-api/11111111-2222-4333-8444-555555555555.jsonl",
+  "cwd": "/home/ada/api",
+  "prompt_id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptExpansion",
+  "expansion_type": "slash_command",
+  "command_name": "cadre:cadre",
+  "command_args": "start milestone wish-reminders/3",
+  "command_source": "plugin",
+  "prompt": "/cadre:cadre start milestone wish-reminders/3"
+}

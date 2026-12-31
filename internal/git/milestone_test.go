@@ -169,6 +169,25 @@ func TestCodeChangedWithoutADefaultBranch(t *testing.T) {
 	}
 }
 
+func TestLastCommit(t *testing.T) {
+	dir := repo(t)
+	commitIn(t, dir, "skills/a*/SKILL.md")
+	want := run(t, dir, "rev-parse", "HEAD")
+	commitIn(t, dir, "skills/a1/SKILL.md")
+	c := openAt(t, dir)
+
+	if got, err := c.LastCommit(context.Background(), "skills/a*"); err != nil || got != want {
+		t.Errorf("LastCommit = %q, %v, want %q", got, err, want)
+	}
+	writeIn(t, dir, "skills/a*/notes.md")
+	if got, err := c.LastCommit(context.Background(), "skills/a*"); err != nil || got != "" {
+		t.Errorf("with an untracked file: %q, %v, want none", got, err)
+	}
+	if got, err := (git.Checkout{Dir: outside(t)}).LastCommit(context.Background(), "skills"); err == nil {
+		t.Errorf("outside a checkout: %q with no error, want git's", got)
+	}
+}
+
 // writeIn writes a file under dir, with the folders it needs.
 func writeIn(t *testing.T, dir, name string) {
 	t.Helper()

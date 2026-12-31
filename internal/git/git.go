@@ -207,6 +207,17 @@ func (c Checkout) Tracked(ctx context.Context, file string) (bool, error) {
 	return out == file, nil
 }
 
+// LastCommit is the full commit that last changed folder, a path from the top level, or "" when folder has changes of its
+// own that aren't committed.
+func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error) {
+	path := ":(literal)" + folder
+	changes, err := run(ctx, c.Dir, "status", "--porcelain", "--untracked-files=normal", "--", path)
+	if err != nil || changes != "" {
+		return "", err
+	}
+	return run(ctx, c.Dir, "log", "-1", "--format=%H", "--", path)
+}
+
 // Fetch updates origin/main and nothing else. Naming the ref makes a main deleted on origin an error instead of a stale
 // origin/main, without pruning the person's other refs. Its error holds git's message.
 func (c Checkout) Fetch(ctx context.Context) error {
