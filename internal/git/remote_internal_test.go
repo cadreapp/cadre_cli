@@ -40,3 +40,37 @@ func TestServerStopsWaitingForSSH(t *testing.T) {
 		})
 	}
 }
+
+func TestIsInWhenItCannotTell(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "missing")
+	if !isIn(missing, t.TempDir()) {
+		t.Error("a folder that isn't there: false, want true")
+	}
+	if !isIn(t.TempDir(), missing) {
+		t.Error("in a folder that isn't there: false, want true")
+	}
+	if isIn(t.TempDir(), t.TempDir()) {
+		t.Error("in another folder: true, want false")
+	}
+}
+
+// A program git leaves running, such as a file watcher, doesn't undo git's own answer.
+func TestRunKeepsTheAnswerOfAGitThatLeftAProgramRunning(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\nsleep 5 &\necho answer\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	started := time.Now()
+
+	got, err := run(ctx, "", "status")
+
+	if got != "answer" || err != nil {
+		t.Errorf("run = %q, %v, want its answer", got, err)
+	}
+	if took := time.Since(started); took > 4*time.Second {
+		t.Errorf("took %v", took)
+	}
+}

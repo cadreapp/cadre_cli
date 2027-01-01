@@ -19,6 +19,7 @@ var helpGroups = []groupHelp{
 	{"project", "Register, change and archive projects, and claim milestones"},
 	{"spec", "Read and write milestone specs"},
 	{"pr", "Link pull requests to milestones"},
+	{"skills", "Record the skills a milestone's agents use"},
 	{"repo", "Say where repos deploy, and make the tokens apps report with"},
 	{"fly", "Connect Fly orgs, so cadre can read their apps' deploys"},
 	{"fly org", "Connect Fly orgs, so cadre can read their apps' deploys"},
@@ -246,6 +247,76 @@ sync, so an app set by hand changes with it.`,
 					"cadre pr link https://gitlab.com/acme/shop/-/merge_requests/37 live-scores/2",
 					"cadre pr link https://github.com/acme/shop-api/pull/418 --none",
 				},
+			},
+			{
+				name:    "skills track",
+				summary: "Say which milestone this branch is for",
+				forms:   []string{"<project>/<n>"},
+				about: `Writes the milestone in the repo's git config, for the current branch, so the
+skills loaded there are recorded under it. The milestone has to exist, with this
+checkout's repo as one of its repos. Every worktree sees it, and it goes with
+the branch. Run again with another milestone, it replaces the first. cadre
+refuses on the default branch, or when no branch is checked out.`,
+				flags:    []helpRow{{"--json", "Print the milestone and the branch as JSON"}},
+				examples: []string{"cadre skills track wish-reminders/2"},
+			},
+			{
+				name:    "skills seen",
+				summary: "Show the skills recorded on a milestone",
+				forms:   []string{"[<project>/<n>]", "--check"},
+				about: `Prints the skills recorded on the current branch's milestone, or on the one you
+name, in this checkout's repo: when each first loaded, in which version and from
+which commit, and what the reviews said. It reads this computer alone, so it
+shows neither a teammate's skills nor a cloud session's.
+
+A skill came in time when it loaded before the branch had any change outside
+docs, and late after that. That isn't known on top of another branch that isn't
+merged, or with changes older than the branch. What loaded once a review had
+started in the same conversation says so instead. A skill that an agent starts
+with isn't shown, as nothing says that it loaded.`,
+				flags: []helpRow{
+					{"--check", "Also list the skills the hooks missed on this branch"},
+					{"--json", "Print what was recorded as JSON"},
+				},
+				examples: []string{"cadre skills seen", "cadre skills seen wish-reminders/2"},
+			},
+			{
+				name:    "skills review",
+				summary: "Record what a review says of each skill",
+				forms:   []string{"[<project>/<n>] --file <path>"},
+				about: `Keeps a review's verdict on each skill, on this computer: it is never sent. The
+review-companion skill runs it when its review ends. Without <project>/<n>, the
+review is of the current branch, tracked with cadre skills track. For a pull
+request, name the milestone of its Cadre: <project>/<n> line.
+
+<path> is a JSON file with an entry per skill:
+
+  {"skills": [{"skill": "acme:api-rules", "verdict": "broken", "files": 6,
+    "rules": [{"rule": "#21", "about": "Return what a call answers"}]}]}
+
+"verdict" is followed, broken, or nothing to apply it to. "files" is how many
+files the skill was checked against. "rules" is for a broken skill alone: each
+rule's number, or its heading, and a few words. A skill that is neither an
+installed plugin's nor committed in the repo is left out.`,
+				flags: []helpRow{
+					{"--file <path>", "The file that holds the review"},
+					{"--json", "Print the skills recorded and left out as JSON"},
+				},
+				examples: []string{"cadre skills review --file review.json", "cadre skills review wish-reminders/2 --file review.json"},
+			},
+			{
+				name:    "skills record",
+				summary: "Record a loaded skill, for Claude Code's hooks",
+				forms:   []string{"--agent claude"},
+				about: `The cadre plugin runs it as a hook when a skill loads, with what Claude Code
+gives a hook on stdin. On a branch tracked with cadre skills track, it writes
+down the skill, its version and the time, on this computer: it is never sent. It
+never records a personal skill, one that no installed plugin brings, what you
+write to the agent or what a skill is given. What is over 90 days old goes when
+something is next recorded. So that it can't get in the way, it prints nothing
+and exits 0 whatever happens.`,
+				flags:    []helpRow{{"--agent <name>", "The agent whose hook runs it: claude"}},
+				examples: []string{"cadre skills record --agent claude < hook.json"},
 			},
 		},
 	},

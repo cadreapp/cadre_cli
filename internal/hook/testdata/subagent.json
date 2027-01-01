@@ -1,0 +1,28 @@
+{
+  "session_id": "11111111-2222-4333-8444-555555555555",
+  "transcript_path": "/home/ada/.claude/projects/-home-ada-api/11111111-2222-4333-8444-555555555555.jsonl",
+  "cwd": "/home/ada/api",
+  "prompt_id": "66666666-7777-4888-8999-aaaaaaaaaaaa",
+  "permission_mode": "default",
+  "agent_id": "a0b1c2d3",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-haiku-5-5",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Skill",
+  "tool_input": {
+    "skill": "ash-framework",
+    "args": "start milestone wish-reminders/3"
+  },
+  "tool_response": {
+    "success": true,
+    "commandName": "ash-framework"
+  },
+  "tool_use_id": "toolu_subagent",
+  "duration_ms": 5
+}
