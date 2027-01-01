@@ -235,7 +235,8 @@ page.`,
 <project>/<n> is a project's slug and a milestone number, such as
 wish-reminders/2. The Cadre: <project>/<n> <app> line in a pull request's
 description does the same as --app. That line wins at the pull request's next
-sync, so an app set by hand changes with it.`,
+sync, so an app set by hand changes with it. On a pull request from a fork,
+Cadre ignores that line: only this command links it, and the link stays.`,
 				flags: []helpRow{
 					{"--app <name>", "Link it to that app's step, by its app name in Cadre"},
 					{"--none", "Unlink the pull request from its milestone"},
