@@ -155,6 +155,7 @@ func TestSkillsSeenOfOneSkill(t *testing.T) {
 			"greet:hello (globex)\n  2.0.0, first loaded Dec 29 15:00 by the agent, in time\n  Not reviewed yet\n"},
 		{"one name from a marketplace and from one that isn't known", func(r *skillsRig) {
 			r.seen("14:00", version("1.0.0", "f1", ""), nil)
+			r.seen("14:30", version("1.0.0", "f1", ""), nil)
 			r.seen("15:00", outbox.Skill{Name: "greet:hello"}, nil)
 			r.reviewed("16:00", outbox.Skill{Name: "greet:hello"}, outbox.Followed, 2)
 		}, "greet:hello\n  1.0.0, first loaded Dec 29 14:00 by the agent, in time\n" +

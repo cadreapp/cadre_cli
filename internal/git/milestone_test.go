@@ -239,6 +239,16 @@ func TestCodeChanged(t *testing.T) {
 			run(t, work, "switch", "feature")
 			run(t, work, "rebase", "main")
 		}, false},
+		{"an edit after an older one", func(t *testing.T, origin, work string) {
+			run(t, work, "switch", "main")
+			commitIn(t, work, "second.txt")
+			run(t, work, "push", "origin", "main")
+			run(t, work, "branch", "-D", "feature")
+			run(t, work, "switch", "-c", "feature")
+			write(t, filepath.Join(work, "first.txt"), "edited")
+			age(t, work, "first.txt")
+			write(t, filepath.Join(work, "second.txt"), "edited")
+		}, true},
 		{"a docs folder that isn't the top one", func(t *testing.T, _, work string) { commitIn(t, work, "lib/docs/code.go") }, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -430,6 +440,11 @@ func TestCodeChangedFetchesNothing(t *testing.T) {
 
 	if got, err := changed(t, work); err != nil || !got {
 		t.Errorf("CodeChanged = %t, %v, want true", got, err)
+	}
+	run(t, work, "update-ref", "refs/heads/copy", "HEAD")
+	run(t, work, "symbolic-ref", "HEAD", "refs/heads/copy")
+	if got, err := changed(t, work); err == nil {
+		t.Errorf("on a branch made from it: %t with no error, want one", got)
 	}
 	calls, err := os.ReadFile(trace)
 	if err != nil {

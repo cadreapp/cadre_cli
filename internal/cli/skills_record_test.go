@@ -213,7 +213,7 @@ func TestSkillsRecordOnceTheBranchIsMerged(t *testing.T) {
 
 func TestSkillsRecordWhenGitCannotTellTheTiming(t *testing.T) {
 	for _, call := range []string{
-		"reflog show", "show --no-show-signature --format= ", "status --porcelain -z", "for-each-ref", "merge-base HEAD", "diff --name-only",
+		"reflog show", "show --format= ", "status --porcelain -z", "for-each-ref", "merge-base HEAD", "diff --name-only",
 	} {
 		t.Run(call, func(t *testing.T) {
 			r := newSkillsRig(t)

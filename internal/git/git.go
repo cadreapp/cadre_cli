@@ -235,7 +235,7 @@ func (c Checkout) CodeChanged(ctx context.Context, branch string) (bool, error) 
 		return false, err
 	}
 	if len(commits) > 0 {
-		args := append([]string{"show", "--no-show-signature", "--format=", "--name-only", "--no-renames"}, commits...)
+		args := append([]string{"show", "--format=", "--name-only", "--no-renames"}, commits...)
 		if committed, err := runUnattended(ctx, c.Dir, append(args, code...)...); err != nil || committed != "" {
 			return err == nil, err
 		}

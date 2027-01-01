@@ -119,6 +119,14 @@ func (r *rig) install(key, version, project string) map[string]any {
 	return row
 }
 
+// installAll installs a plugin of each name for another project, so that a skill with that prefix has a name to record.
+func (r *rig) installAll(names ...string) {
+	r.t.Helper()
+	for _, name := range names {
+		r.install(name+"@acme", "1.0.0", filepath.Join(r.claude, "elsewhere"))
+	}
+}
+
 // marketplace adds a marketplace that came from source, whose catalog gives one plugin the source pluginSource.
 func (r *rig) marketplace(name string, source map[string]any, plugin string, pluginSource any) {
 	r.t.Helper()
@@ -305,6 +313,9 @@ func TestASkillOfAPluginInstalledElsewhere(t *testing.T) {
 	r := newRig(t)
 	elsewhere := filepath.Join(r.claude, "elsewhere")
 	r.install("greet@acme", "1.0.0", elsewhere)
+	if got, ok := r.find(r.checkout, ":hello"); ok {
+		t.Errorf("no name before the colon: %+v, want none", got)
+	}
 	row := r.install("go-skills@acme", "1.0.0", elsewhere)
 	r.writeJSON(filepath.Join(row["installPath"].(string), ".claude-plugin", "plugin.json"), map[string]any{"name": "golang-skills"})
 	for _, name := range []string{"greet:hello", "golang-skills:hello"} {

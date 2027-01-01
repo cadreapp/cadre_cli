@@ -29,15 +29,12 @@ type Finder struct {
 // wrong version is worse than none.
 func (f Finder) Find(ctx context.Context, name string) (outbox.Skill, bool) {
 	prefix, skill, hasPrefix := strings.Cut(name, ":")
-	switch {
-	case !hasPrefix:
+	if !hasPrefix {
 		// A personal skill hides a committed one of the same name.
 		if plainName(name) && isSkill(filepath.Join(f.ClaudeDir, "skills", name)) {
 			return outbox.Skill{}, false
 		}
 		return f.committed(ctx, name, ".", name)
-	case strings.Contains(prefix, "/"):
-		return f.committed(ctx, name, prefix, skill)
 	}
 	folders := f.folders(ctx)
 	switch {

@@ -110,6 +110,11 @@ func TestACommittedSkill(t *testing.T) {
 	r.write(filepath.Join(r.checkout, ".git", "info", "exclude"), "*.log\nnode_modules\n")
 	r.write(filepath.Join(real, "run.log"), "what its script wrote")
 	r.write(filepath.Join(real, "node_modules", "big.js"), strings.Repeat("x", 20<<20+1))
+	locked := filepath.Join(real, "node_modules", "locked")
+	if err := os.Mkdir(locked, 0); err != nil { // it isn't even looked in
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
 	if got, ok := r.find(r.checkout, "ash-framework"); !ok || got != want {
 		t.Errorf("with files git ignores: %+v, %t\nwant %+v", got, ok, want)
 	}
@@ -258,7 +263,9 @@ func TestAPersonalCommandInAFolder(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.install("greet@acme", "1.0.0", "")
+	r.installAll("parallel", "a", "local", "web", "x") // whose names would be recorded
 	r.write(filepath.Join(r.claude, "commands", "parallel", "cleanup.md"), "mine")
+	r.write(filepath.Join(r.checkout, "x", "y", ".claude", "skills", "secret", "SKILL.md"), "not committed")
 	r.write(filepath.Join(r.claude, "commands", "greet", "mine.md"), "mine")
 	r.write(filepath.Join(r.claude, "commands", "a", "b", "c.md"), "mine")
 	r.write(filepath.Join(r.worktree, ".claude", "commands", "local", "run.md"), "not committed")
@@ -271,8 +278,10 @@ func TestAPersonalCommandInAFolder(t *testing.T) {
 	if got, ok := r.find(r.worktree, "local:run"); ok {
 		t.Errorf("the project's command: %+v, want none", got)
 	}
-	if got, ok := r.find(r.checkout, "web:secret"); ok {
-		t.Errorf("a skill that isn't committed: %+v, want none", got)
+	for _, name := range []string{"web:secret", "x/y:secret"} {
+		if got, ok := r.find(r.checkout, name); ok {
+			t.Errorf("a skill that isn't committed, %s: %+v, want none", name, got)
+		}
 	}
 	r.commit()
 	if got, ok := r.find(r.checkout, "web:secret"); !ok || got.Folder != "web/.claude/skills/secret" {
@@ -337,6 +346,7 @@ func TestACommittedSkillOfTheSessionsProject(t *testing.T) {
 func TestAPrivateSkillOfTheSessionsProject(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	r.installAll("web", "local", "other")
 	r.write(filepath.Join(r.checkout, "apps", "web", "code.go"), "code")
 	r.commit()
 	write := func(root, path string) { r.write(filepath.Join(root, path), "private") }
@@ -408,6 +418,7 @@ func TestASessionInAFolderWithSkillsOfItsOwn(t *testing.T) {
 	}
 
 	// Claude Code looks in every folder from there up to the top.
+	r.installAll("local", "docs")
 	between := func(name string) {
 		r.write(filepath.Join(r.checkout, "apps", ".claude", "skills", name, "SKILL.md"), name)
 	}
