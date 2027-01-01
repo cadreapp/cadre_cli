@@ -836,6 +836,7 @@ func TestPrLinkHelpNamesEveryHost(t *testing.T) {
 	for _, want := range []string{
 		"<pr-url> is the pull request's address on GitHub, GitLab or Forgejo.",
 		"That line wins at the pull request's next sync, so an app set by hand changes with it.",
+		"On a pull request from a fork, Cadre ignores that line: only this command links it, and the link stays.",
 		"cadre pr link https://gitlab.com/acme/shop/-/merge_requests/37 live-scores/2",
 	} {
 		if !strings.Contains(said, want) {
