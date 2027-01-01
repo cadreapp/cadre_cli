@@ -172,17 +172,24 @@ func (c Checkout) reflog(ctx context.Context, branch string) (created time.Time,
 	if err != nil || out == "" {
 		return time.Time{}, nil, err
 	}
-	// Each line reads <commit> <branch>@{<seconds>} <action>: <text>, and the oldest is the last.
-	var at string
-	for line := range strings.Lines(out) {
+	// Each line reads <commit> <branch>@{<seconds>} <action>: <text>, the newest first.
+	lines := strings.Split(out, "\n")
+	slices.Reverse(lines)
+	isOwn := false
+	for _, line := range lines {
 		commit, rest, _ := strings.Cut(line, " ")
-		var action string
-		at, action, _ = strings.Cut(rest, " ")
-		if ownActions.MatchString(action) {
+		_, action, _ := strings.Cut(rest, " ")
+		// An amended commit is the branch's own when the one it replaces was.
+		if !strings.HasPrefix(action, "commit (amend)") {
+			isOwn = ownActions.MatchString(action)
+		}
+		if isOwn {
 			commits = append(commits, commit)
 		}
 	}
-	seconds, err := strconv.ParseInt(strings.TrimRight(at[strings.LastIndex(at, "@{")+2:], "}\n"), 10, 64)
+	_, at, _ := strings.Cut(lines[0], "@{")
+	at, _, _ = strings.Cut(at, "}")
+	seconds, err := strconv.ParseInt(at, 10, 64)
 	return time.Unix(seconds, 0), commits, err
 }
 

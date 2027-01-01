@@ -212,10 +212,13 @@ func TestSkillsRecordOnceTheBranchIsMerged(t *testing.T) {
 }
 
 func TestSkillsRecordWhenGitCannotTellTheTiming(t *testing.T) {
-	for _, call := range []string{"reflog show", "for-each-ref"} {
+	for _, call := range []string{
+		"reflog show", "show --no-show-signature --format= ", "status --porcelain -z", "for-each-ref", "merge-base HEAD", "diff --name-only",
+	} {
 		t.Run(call, func(t *testing.T) {
 			r := newSkillsRig(t)
 			r.track("colette/wish-reminders/3")
+			mustGit(t, r.clone, "commit", "--allow-empty", "-m", "nothing")
 			failingGit(t, call)
 			r.record(load(r.clone, "greet:hello", nil))
 			if got := r.entries(); len(got) != 1 || got[0].CodeBefore != nil {

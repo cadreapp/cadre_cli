@@ -199,6 +199,13 @@ func TestCodeChanged(t *testing.T) {
 			writeOld(t, work, "lib/a notes.md")
 			writeIn(t, work, "lib/new one.go")
 		}, true},
+		{"a commit under docs, amended twice, with code", func(t *testing.T, _, work string) {
+			commitIn(t, work, "docs/plan.md")
+			run(t, work, "commit", "--amend", "-m", "reworded")
+			writeIn(t, work, "lib/code.go")
+			run(t, work, "add", "lib/code.go")
+			run(t, work, "commit", "--amend", "--no-edit")
+		}, true},
 		{"a commit then taken away", func(t *testing.T, _, work string) {
 			commitIn(t, work, "lib/code.go")
 			run(t, work, "reset", "--hard", "main")
@@ -287,11 +294,14 @@ func TestCodeChangedWithAnOlderChange(t *testing.T) {
 // A branch on top of another one that isn't merged holds that one's commits, which aren't its own.
 func TestCodeChangedOnAStackedBranch(t *testing.T) {
 	for name, stack := range map[string][][]string{
-		"made from it":      {{"switch", "-c", "above", "below"}},
-		"merged with it":    {{"switch", "-c", "above", "main"}, {"merge", "--ff-only", "below"}},
-		"moved to it":       {{"switch", "-c", "above", "main"}, {"reset", "--hard", "below"}},
-		"put on top of it":  {{"switch", "-c", "above", "main"}, {"commit", "--allow-empty", "-m", "nothing"}, {"rebase", "below"}},
-		"merged into it":    {{"switch", "-c", "above", "main"}, {"commit", "--allow-empty", "-m", "nothing"}, {"merge", "-m", "merge", "below"}},
+		"made from it":             {{"switch", "-c", "above", "below"}},
+		"merged with it":           {{"switch", "-c", "above", "main"}, {"merge", "--ff-only", "below"}},
+		"moved to it":              {{"switch", "-c", "above", "main"}, {"reset", "--hard", "below"}},
+		"put on top of it":         {{"switch", "-c", "above", "main"}, {"commit", "--allow-empty", "-m", "nothing"}, {"rebase", "below"}},
+		"merged into it":           {{"switch", "-c", "above", "main"}, {"commit", "--allow-empty", "-m", "nothing"}, {"merge", "-m", "merge", "below"}},
+		"its last commit reworded": {{"switch", "-c", "above", "main"}, {"merge", "--ff-only", "below"}, {"commit", "--amend", "-m", "reworded"}},
+		"its last commit reworded twice, after one of its own": {{"switch", "-c", "above", "main"}, {"commit", "--allow-empty", "-m", "nothing"},
+			{"reset", "--hard", "below"}, {"commit", "--amend", "-m", "reworded"}, {"commit", "--amend", "-m", "again"}},
 		"fetched with code": {{"switch", "-c", "above", "--no-track", "below"}, {"branch", "-D", "below"}},
 	} {
 		t.Run(name, func(t *testing.T) {
