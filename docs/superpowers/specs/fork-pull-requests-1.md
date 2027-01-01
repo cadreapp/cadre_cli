@@ -5,7 +5,7 @@
 - **Delivers:** Cadre ignores the `Cadre:` line of a pull request opened from a fork, and labels it **From a fork** on its repo's page and its project's page; the release queue gets the label with milestone 2. A member links it with `cadre pr link`, and that link now lasts.
 - **Deployable alone:** two columns are added and no row is rewritten. The release before runs beside it: it never names them. A rollback brings the old behaviour back at a pull request's next sync.
 - **Consumers:** `cadre_cli`, whose help of `cadre pr link` says that the line always wins; and the cadre plugin (`cadre_marketplace`), which says so too and can open a pull request from a fork: there it now runs `cadre pr link` once it is open. Deploy order: `cadre`, `cadre_cli`, `cadre_marketplace`. Each works with the others' previous version.
-- **Code files:** 13 in `cadre`: `lib/cadre/source_control/pull_request_facts.ex`, `lib/cadre/source_control/hosts/github.ex`, `lib/cadre/source_control/hosts/gitlab/merge_requests.ex`, `lib/cadre/source_control/hosts/forgejo/pull_requests.ex`, `lib/cadre/source_control/pull_request_sync.ex`, `lib/cadre/source_control/workers/sync_pull_request.ex` (its doc), `lib/cadre/source_control/pull_request.ex`, two migrations, `lib/cadre_web/components/project_components.ex`, `lib/cadre_web/components/pull_request_table.ex`, `lib/cadre_web/components/milestone_card.ex`, `lib/cadre_web/controllers/api/pull_request_controller.ex` (its doc). One in `cadre_cli`, `internal/cli/help_commands.go` (its text). None in `cadre_marketplace`, only the text of two skills.
+- **Code files:** 13 in `cadre`: `lib/cadre/source_control/pull_request_facts.ex`, `lib/cadre/source_control/hosts/github.ex`, `lib/cadre/source_control/hosts/gitlab/merge_requests.ex`, `lib/cadre/source_control/hosts/forgejo/pull_requests.ex`, `lib/cadre/source_control/pull_request_sync.ex`, `lib/cadre/source_control/workers/sync_pull_request.ex` (its doc), `lib/cadre/source_control/pull_request.ex`, two migrations, `lib/cadre_web/components/project_components.ex`, `lib/cadre_web/components/pull_request_table.ex`, `lib/cadre_web/components/milestone_card.ex`, `lib/cadre_web/controllers/api/pull_request_controller.ex` (its doc). One in `cadre_cli`, `internal/cli/help_commands.go` (its text). None in `cadre_marketplace`, only the text of three skills.
 
 Design: https://claude.ai/artifact/Ry84jBZhquPc2NsFwVAzdQ, boards `M1-repo-pull-requests-*` and `M1-project-steps-*` (1440, 1024, 390). Approved by David on 2027-01-01.
 
@@ -81,7 +81,7 @@ Production had 2,372 pull requests that day, all on GitHub, none from a fork: no
 - `docs/github/`: `pull-request-links.md`, `hand-link.md`, `pull-request-syncs.md`, `stack-carriers.md`, `repository-page.md`, `pull-requests.md`, `gitlab.md`, `forgejo.md`; `docs/projects/pr-rows.md`; and the map, `docs/README.md`.
 - The module docs that state the old rule: the files above.
 - `cadre_cli`: the sentence "That line wins at the pull request's next sync" in the help of `cadre pr link`.
-- `cadre_marketplace`: in the cadre skill, `milestone.md` (linking by hand, and adding the line to an open pull request) and `code-host.md` (opening from a fork); in `pr-description`, the Cadre line's rule.
+- `cadre_marketplace`: in the cadre skill, `milestone.md` (linking by hand, and adding the line to an open pull request) and `code-host.md` (opening from a fork); in `pr-description`, the Cadre line's rule; in engineering-review's `review-passes`, the Cadre line check, which also gives the command that links a fork's pull request.
 
 ## Tests
 
