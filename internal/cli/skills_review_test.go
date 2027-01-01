@@ -185,4 +185,10 @@ func TestSkillsReviewWhereItCannotWrite(t *testing.T) {
 	if code := r.run("skills", "review", "--file", r.reviewOf(followedSkill)); code != 1 || r.out.Len() != 0 || r.errb.Len() == 0 {
 		t.Errorf("code = %d, stdout %q, stderr %q, want a refusal", code, r.out, r.errb)
 	}
+
+	file := r.reviewOf(followedSkill)
+	r.deps.Getenv = func(string) string { return "" }
+	if code := r.run("skills", "review", "--file", file); code != 1 || r.out.Len() != 0 || r.errb.Len() == 0 {
+		t.Errorf("no home folder: code = %d, stdout %q, stderr %q, want a refusal", code, r.out, r.errb)
+	}
 }
