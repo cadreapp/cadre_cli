@@ -49,10 +49,11 @@ It now ends with `cadre skills review`, one entry per skill its report lists:
 
 | Verdict | When |
 |---|---|
-| `followed` | the skill's rules apply to the change, and no finding breaks one |
-| `broken` | a finding breaks one of its rules; the finding becomes an issue |
+| `followed` | the skill's rules apply to the change, and no finding that counts breaks one |
+| `broken` | a finding that counts breaks one of its rules; the finding becomes an issue |
 | `nothing to apply it to` | the change has nothing the skill covers |
 
+- A finding counts when it is confirmed, isn't a question, and the change caused it. A problem that was there before the change doesn't count.
 - A `broken` entry names each rule broken: its number when the skill numbers its rules, otherwise its heading, and the rule in a few words. That is what lets the page count a rule across versions. A skill that renumbers its rules breaks the count for them, and the page can't tell.
 - Each entry also gives how many files the skill was checked against, so the page can say how it was used: "applied to 6 files, 1 rule broken".
 - It is a judgment, and reads "The review says". A `followed` without the skill having been seen is kept as it is: the code can be right without the skill.
