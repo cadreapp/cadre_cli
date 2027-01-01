@@ -265,7 +265,7 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
 
 **Files:** create `internal/cli/skills_report.go`, `internal/cli/skills_check.go` and their tests; modify `internal/cli/skills.go`, `internal/cli/help_commands.go`, `internal/git/git.go`, `README.md`.
 
-**Produces:** `func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error)` in `internal/git`, from the branch's reflog, zero when it has none. For the trial only.
+**Produces:** `func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error)` in `internal/git`, from the branch's reflog, zero when it has none. `seen --check` uses it for the trial, and `record` to tell a branch made again from the one before it, so it stays after the trial.
 
 - [x] **Test,** the whole output for one milestone, `cadre skills seen [<slug>/<n>]`, in this checkout's repo:
 
@@ -314,7 +314,8 @@ cadre_cli has no page under `docs/` but specs and plans, so there is no docs tas
 - Round 3, fa56ce3, the fixes alone: clean, but for one unlikely case, ruled out below.
 - The review companion, d4ce685, on [the pull request](https://github.com/cadreapp/cadre_cli/pull/51#issuecomment-8261382789), its passes by the session that wrote the code: 5 important, 3 minor and a question. A milestone started again under the same branch name read late from its first skill. All fixed but the question, F-09, which is David's to answer.
 - Round 4, c2c30de, the companion's fixes alone, by the reviewer of rounds 1 to 3: 1 important, in a call as old as round 1. With git's `log.showSignature` on, a committed skill's commit held the signer's address. Fixed, and proven by its test.
-- The break check on the final code: 362 breaks, 362 caught; before the pull request, 345 of 345. It dropped four checks that did nothing, and filled the gaps in the tests.
+- The review companion again, 7471bd2, the commits since its first report: no bug, a missing test and a stale line here, both fixed. F-09 is still open, as its F-03.
+- The break check on the final code: 363 breaks, 363 caught; before the pull request, 345 of 345. It dropped four checks that did nothing, and filled the gaps in the tests.
 
 **Rulings,** each with what it costs if it is wrong:
 
