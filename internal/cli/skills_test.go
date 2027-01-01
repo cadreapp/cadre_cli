@@ -77,7 +77,8 @@ func (r *skillsRig) plugin(name, version string) {
 	folder := filepath.Join(r.claude, "plugins", "cache", "acme", name, version)
 	r.write(filepath.Join(folder, "skills", "hello", "SKILL.md"), "hello "+version)
 	r.write(filepath.Join(r.claude, "plugins", "installed_plugins.json"),
-		fmt.Sprintf(`{"plugins":{"%s@acme":[{"installPath":%q,"version":%q,"gitCommitSha":"sha-%s"}]}}`, name, folder, version, version))
+		fmt.Sprintf(`{"plugins":{"%s@acme":[{"installPath":%q,"version":%q,"gitCommitSha":"sha-%s"}],`+
+			`"other@acme":[{"projectPath":"/elsewhere"}],"engineering-review@cadre":[{"projectPath":"/elsewhere"}]}}`, name, folder, version, version))
 }
 
 func (r *skillsRig) write(path, text string) {

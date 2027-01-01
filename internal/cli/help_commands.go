@@ -296,8 +296,8 @@ request, name the milestone of its Cadre: <project>/<n> line.
 
 "verdict" is followed, broken, or nothing to apply it to. "files" is how many
 files the skill was checked against. "rules" is for a broken skill alone: each
-rule's number, or its heading, and a few words. A skill that is neither a
-plugin's nor committed in the repo is left out.`,
+rule's number, or its heading, and a few words. A skill that is neither an
+installed plugin's nor committed in the repo is left out.`,
 				flags: []helpRow{
 					{"--file <path>", "The file that holds the review"},
 					{"--json", "Print the skills recorded and left out as JSON"},
@@ -310,11 +310,11 @@ plugin's nor committed in the repo is left out.`,
 				forms:   []string{"--agent claude"},
 				about: `The cadre plugin runs it as a hook when a skill loads, with what Claude Code
 gives a hook on stdin. On a branch tracked with cadre skills track, it writes
-down the skill, its version and the time, on this computer: it is never sent.
-Neither a personal skill, nor what you write to the agent, nor what a skill is
-given is recorded. What is over 90 days old goes when something is next
-recorded. So that it can't get in the way, it prints nothing and exits 0
-whatever happens.`,
+down the skill, its version and the time, on this computer: it is never sent. It
+never records a personal skill, one that no installed plugin brings, what you
+write to the agent or what a skill is given. What is over 90 days old goes when
+something is next recorded. So that it can't get in the way, it prints nothing
+and exits 0 whatever happens.`,
 				flags:    []helpRow{{"--agent <name>", "The agent whose hook runs it: claude"}},
 				examples: []string{"cadre skills record --agent claude < hook.json"},
 			},

@@ -107,9 +107,37 @@ func TestACommittedSkill(t *testing.T) {
 		t.Errorf("in a folder of its own: %+v, %t", got, ok)
 	}
 
+	r.write(filepath.Join(r.checkout, ".git", "info", "exclude"), "*.log\nnode_modules\n")
+	r.write(filepath.Join(real, "run.log"), "what its script wrote")
+	r.write(filepath.Join(real, "node_modules", "big.js"), strings.Repeat("x", 20<<20+1))
+	if got, ok := r.find(r.checkout, "ash-framework"); !ok || got != want {
+		t.Errorf("with files git ignores: %+v, %t\nwant %+v", got, ok, want)
+	}
+
 	r.write(filepath.Join(real, "notes.md"), "not committed")
 	if got, ok := r.find(r.checkout, "ash-framework"); !ok || got.Commit != "" || got.Fingerprint == want.Fingerprint {
 		t.Errorf("with a change of its own: %+v, %t, want no commit and another fingerprint", got, ok)
+	}
+}
+
+// What git ignores can be in the folder, so its text isn't known to be the committed one.
+func TestACommittedSkillWhenGitCannotTellWhatItIgnores(t *testing.T) {
+	r := newRig(t)
+	r.write(filepath.Join(r.checkout, ".claude", "skills", "house", "SKILL.md"), "house")
+	r.commit()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	stub := "#!/bin/sh\ncase \"$*\" in *--ignored*) exit 128;; esac\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	want := outbox.Skill{Name: "house", Repository: "https://github.com/acme/api", Folder: ".claude/skills/house"}
+	if got, ok := r.find(r.checkout, "house"); !ok || got != want {
+		t.Errorf("%+v, %t\nwant %+v", got, ok, want)
 	}
 }
 
@@ -377,6 +405,29 @@ func TestASessionInAFolderWithSkillsOfItsOwn(t *testing.T) {
 	}
 	if got, ok := r.find(inFolder, "mine"); ok {
 		t.Errorf("not committed: %+v, want none", got)
+	}
+
+	// Claude Code looks in every folder from there up to the top.
+	between := func(name string) {
+		r.write(filepath.Join(r.checkout, "apps", ".claude", "skills", name, "SKILL.md"), name)
+	}
+	between("between")
+	r.git("add", "apps/.claude/skills/between")
+	r.git("commit", "-m", "between")
+	between("private")
+	r.write(filepath.Join(r.checkout, "apps", ".claude", "commands", "local", "run.md"), "mine")
+	r.write(filepath.Join(r.checkout, "apps", "docs", ".claude", "skills", "secret", "SKILL.md"), "mine")
+	r.write(filepath.Join(r.checkout, ".claude", "skills", "private", "SKILL.md"), "the team's, which the nearer one hides")
+	r.git("add", ".claude/skills/private")
+	r.git("commit", "-m", "top")
+	r.agentIn = r.worktree
+	if got, ok := r.find(inFolder, "between"); !ok || got.Folder != "apps/.claude/skills/between" {
+		t.Errorf("one folder up: %+v, %t, want it found", got, ok)
+	}
+	for _, name := range []string{"private", "local:run", "docs:secret"} {
+		if got, ok := r.find(inFolder, name); ok {
+			t.Errorf("one folder up, %s: %+v, want none", name, got)
+		}
 	}
 }
 

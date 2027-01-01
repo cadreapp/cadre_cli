@@ -253,7 +253,7 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
   ```
 
   - The verdicts are `followed`, `broken` and `nothing to apply it to`, the last kept as `nothing`.
-  - One `reviewed` entry per skill, `Recorded the review of 3 skills on wish-reminders/3.`, exit 0; with some left out, a second line: `Left out dataviz: only a plugin's skill, or one committed in this repo, is recorded.`
+  - One `reviewed` entry per skill, `Recorded the review of 3 skills on wish-reminders/3.`, exit 0; with some left out, a second line: `Left out dataviz: only an installed plugin's skill, or one committed in this repo, is recorded.`
   - Given a milestone, it checks it as `track` does; with none it uses the branch's, with no network call.
   - Exit 1 and no entry at all for: no milestone (`This branch isn't tracked. Run cadre skills track <slug>/<n> first, or name the milestone.`), a verdict not in the three, `broken` with no rule, a rule with another verdict, a negative `files`, the same skill twice, no skill, over 100 skills, a rule or its words over 200 characters. The message names the skill at fault.
 - [x] Implement, sharing Task 1's milestone and repo check. Help page and README row for `review`.

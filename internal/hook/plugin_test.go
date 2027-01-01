@@ -186,6 +186,27 @@ func TestWhichInstalledVersion(t *testing.T) {
 			r.install(key, "2.0.0", "")
 			r.inUse(key, "1.0.0", claudePID)
 		}, installed{version: "1.0.0"}},
+		{"one folder in use, for two projects", func(r *rig) {
+			r.install(key, "1.0.0", filepath.Join(r.claude, "elsewhere"))["gitCommitSha"] = "another project's"
+			r.install(key, "1.0.0", r.worktree)
+			r.inUse(key, "1.0.0", claudePID)
+		}, installed{"1.0.0", "sha-1.0.0"}},
+		{"one folder in use, for other projects that disagree", func(r *rig) {
+			r.install(key, "1.0.0", filepath.Join(r.claude, "elsewhere"))["gitCommitSha"] = "another project's"
+			r.install(key, "1.0.0", filepath.Join(r.claude, "elsewhere", "too"))
+			r.inUse(key, "1.0.0", claudePID)
+		}, installed{version: "1.0.0"}},
+		{"one folder in use, for other projects that agree", func(r *rig) {
+			r.install(key, "1.0.0", filepath.Join(r.claude, "elsewhere"))
+			r.install(key, "1.0.0", filepath.Join(r.claude, "elsewhere", "too"))
+			r.inUse(key, "1.0.0", claudePID)
+		}, installed{"1.0.0", "sha-1.0.0"}},
+		{"a commit of which Claude Code keeps the start", func(r *rig) {
+			r.install(key, "1.0.0", "")["gitCommitSha"] = "c9308d8f85c0000000008e3a56b6d03a2ffec3d1"
+		}, installed{"1.0.0", "c9308d8f85c0"}},
+		{"a commit with zeros elsewhere", func(r *rig) {
+			r.install(key, "1.0.0", "")["gitCommitSha"] = "c9308d8f85c00000001e9c9620743e5000000000"
+		}, installed{"1.0.0", "c9308d8f85c00000001e9c9620743e5000000000"}},
 		{"in use by another session", func(r *rig) {
 			r.install(key, "2.0.0", "")
 			r.install(key, "1.0.0", r.checkout)
@@ -196,11 +217,6 @@ func TestWhichInstalledVersion(t *testing.T) {
 			r.install(key, "2.0.0", "")
 			r.inUse(key, "1.0.0", claudePID)
 			r.inUse(key, "2.0.0", claudePID)
-		}, unknown},
-		{"not installed", func(*rig) {}, unknown},
-		{"damaged keys and rows", func(r *rig) {
-			r.rows["greet"] = []map[string]any{{"version": "9.9.9"}}
-			r.rows["greet@acme"] = []map[string]any{}
 		}, unknown},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -257,12 +273,32 @@ func TestWithoutTheSessionsProcess(t *testing.T) {
 	}
 }
 
-func TestANameWithNoPlugin(t *testing.T) {
+// Such a skill can be one that a person uploaded for themselves.
+func TestASkillOfNoInstalledPlugin(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	r.install("greet@acme", "1.0.0", filepath.Join(r.claude, "elsewhere"))
-	if got, ok := r.find(r.checkout, ":hello"); !ok || got != (outbox.Skill{Name: ":hello"}) {
-		t.Errorf("%+v, %t, want the name alone", got, ok)
+	r.install("wave@acme", "1.0.0", "")
+	r.rows["greet"] = []map[string]any{{"version": "9.9.9"}}
+	r.rows["bow@acme"] = []map[string]any{}
+	for _, name := range []string{"greet:hello", "bow:hello", "uploads:notes", ":hello"} {
+		if got, ok := r.find(r.checkout, name); ok {
+			t.Errorf("%s: %+v, want none", name, got)
+		}
+	}
+}
+
+// The name is the team's, whichever project has the plugin, though its version here isn't known.
+func TestASkillOfAPluginInstalledElsewhere(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	elsewhere := filepath.Join(r.claude, "elsewhere")
+	r.install("greet@acme", "1.0.0", elsewhere)
+	row := r.install("go-skills@acme", "1.0.0", elsewhere)
+	r.writeJSON(filepath.Join(row["installPath"].(string), ".claude-plugin", "plugin.json"), map[string]any{"name": "golang-skills"})
+	for _, name := range []string{"greet:hello", "golang-skills:hello"} {
+		if got, ok := r.find(r.checkout, name); !ok || got != (outbox.Skill{Name: name}) {
+			t.Errorf("%s: %+v, %t, want the name alone", name, got, ok)
+		}
 	}
 }
 
@@ -342,6 +378,8 @@ func TestWhereAPluginComesFrom(t *testing.T) {
 		{"a name for a folder", acme, "greet", "", ""},
 		{"an address that isn't one", acme, map[string]any{"source": "url", "url": "/tmp/greet"}, "", ""},
 		{"an ssh alias", acme, map[string]any{"source": "url", "url": "git@github.com-work:acme/greet.git"}, "", ""},
+		{"an ssh alias written like a server, which nothing tells from one", acme,
+			map[string]any{"source": "url", "url": "git@github.work:acme/greet.git"}, "https://github.work/acme/greet", "skills/hello"},
 		{"an ssh alias of one word", acme, map[string]any{"source": "url", "url": "git@work:acme/greet.git"}, "", ""},
 		{"a web server of one word", acme, map[string]any{"source": "url", "url": "https://gitlab/acme/greet.git"}, "https://gitlab/acme/greet", "skills/hello"},
 		{"a token after the path", acme, map[string]any{"source": "url", "url": "https://git.acme.com/acme/greet?token=ken"}, "", ""},
@@ -428,7 +466,7 @@ func TestDamagedPluginFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	finder := hook.Finder{ClaudeDir: r.claude, ProjectDir: r.checkout, Checkout: checkout}
-	if got, ok := finder.Find(context.Background(), "greet:hello"); !ok || got != (outbox.Skill{Name: "greet:hello"}) {
-		t.Errorf("without the installed plugins: %+v, %t, want the name alone", got, ok)
+	if got, ok := finder.Find(context.Background(), "greet:hello"); ok {
+		t.Errorf("without the installed plugins: %+v, want none", got)
 	}
 }

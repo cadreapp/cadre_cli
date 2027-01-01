@@ -24,8 +24,8 @@ type Finder struct {
 	Checkout   git.Checkout
 }
 
-// Find is the skill Claude Code calls name. It is false for a skill that others on the team can't have: a personal one,
-// or one built into Claude Code. What isn't known for sure stays empty: a wrong version is worse than none.
+// Find is the skill Claude Code calls name. It is false for a skill that others on the team may not have: a personal one,
+// one built into Claude Code, or one that no installed plugin brings. What isn't known for sure stays empty: a wrong version is worse than none.
 func (f Finder) Find(ctx context.Context, name string) (outbox.Skill, bool) {
 	prefix, skill, hasPrefix := strings.Cut(name, ":")
 	switch {
@@ -45,15 +45,19 @@ func (f Finder) Find(ctx context.Context, name string) (outbox.Skill, bool) {
 	case slices.ContainsFunc(folders, func(folder string) bool { return isSkill(skillIn(folder, prefix, skill)) }):
 		return f.committed(ctx, name, prefix, skill)
 	}
-	return f.fromPlugin(ctx, name, prefix, skill), true
+	return f.fromPlugin(ctx, name, prefix, skill)
 }
 
-// folders are where the session can have found the project's own skills and commands: the checkout the agent is in, the
-// folder the session started in and the top level of that one's checkout.
+// folders are where the session can have found the project's own skills and commands: the checkout the agent is in, and
+// every folder from the one the session started in up to the top level of its checkout.
 func (f Finder) folders(ctx context.Context) []string {
 	folders := []string{f.Checkout.Dir, f.ProjectDir}
 	if project, err := f.project(ctx); err == nil {
-		folders = append(folders, project.Dir)
+		top := resolved(project.Dir)
+		for dir := resolved(f.ProjectDir); dir != top && dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+			folders = append(folders, dir)
+		}
+		folders = append(folders, top)
 	}
 	return folders
 }
@@ -86,27 +90,31 @@ func (f Finder) isCommand(name string, folders []string) bool {
 	})
 }
 
-func (f Finder) fromPlugin(ctx context.Context, name, prefix, skill string) outbox.Skill {
+// fromPlugin is the skill of an installed plugin. It is false when none has that prefix.
+func (f Finder) fromPlugin(ctx context.Context, name, prefix, skill string) (outbox.Skill, bool) {
+	p, installed := f.plugin(ctx, prefix)
+	if !installed {
+		return outbox.Skill{}, false
+	}
 	found := outbox.Skill{Name: name}
-	p, ok := f.plugin(ctx, prefix)
-	if !ok {
-		return found
+	if p.name == "" {
+		return found, true
 	}
 	found.Marketplace = p.marketplace
 	from, local := f.source(p)
 	if local {
-		return found
+		return found, true
 	}
-	found.Version, found.Commit, found.Repository = p.row.Version, p.row.Commit, from.repository
+	found.Version, found.Commit, found.Repository = p.row.Version, p.row.commit(), from.repository
 	folder := p.skillFolder(skill)
 	if folder == "" {
-		return found
+		return found, true
 	}
-	found.Fingerprint = fingerprint(ctx, filepath.Join(p.row.InstallPath, folder))
+	found.Fingerprint = fingerprint(ctx, filepath.Join(p.row.InstallPath, folder), nil)
 	if from.repository != "" {
 		found.Folder = path.Join(from.folder, filepath.ToSlash(folder))
 	}
-	return found
+	return found, true
 }
 
 // committed is the skill of that name in dir's .claude/skills, dir being a folder of the checkout. Claude Code keeps the
@@ -122,10 +130,10 @@ func (f Finder) committed(ctx context.Context, name, dir, skill string) (outbox.
 		// The session started outside any checkout: a skill it has there is no one else's.
 		return here, isHere && !isSkill(skillIn(f.ProjectDir, dir, skill))
 	}
-	// A session that started in a folder of the checkout has that folder's skills too.
-	folder, err := filepath.Rel(resolved(project.Dir), resolved(f.ProjectDir))
-	if err != nil || !isSkill(skillIn(project.Dir, filepath.Join(folder, dir), skill)) {
-		folder = "."
+	// A session that started in a folder of the checkout has the skills of every folder from there up to the top.
+	folder, _ := filepath.Rel(resolved(project.Dir), resolved(f.ProjectDir)) // one absolute path always has a way to another
+	for folder != "." && !isSkill(skillIn(project.Dir, filepath.Join(folder, dir), skill)) {
+		folder = filepath.Dir(folder)
 	}
 	folder = filepath.Join(folder, dir)
 	if !isSkill(skillIn(project.Dir, folder, skill)) {
@@ -164,7 +172,11 @@ func committedIn(ctx context.Context, checkout git.Checkout, name, dir, skill st
 	if tracked, err := checkout.Tracked(ctx, folder+"/SKILL.md"); err != nil || !tracked {
 		return outbox.Skill{}, false
 	}
-	found := outbox.Skill{Name: name, Folder: folder, Fingerprint: fingerprint(ctx, real)}
+	found := outbox.Skill{Name: name, Folder: folder}
+	// What git ignores is on this computer alone, and no commit tells of it.
+	if ignored, err := checkout.Ignored(ctx, folder); err == nil {
+		found.Fingerprint = fingerprint(ctx, real, ignored)
+	}
 	// Without an origin or a commit, they aren't known. Nor is the commit that holds a text without a fingerprint.
 	origin, _ := checkout.OriginAddress(ctx)
 	found.Repository = repositoryAddress(origin)
@@ -191,12 +203,12 @@ const maxFingerprinted = 20 << 20
 // leftovers are what running a skill's scripts or looking at its folder leaves there, which is no part of the skill.
 var leftovers = []string{"__pycache__", ".DS_Store"}
 
-// fingerprint is a SHA-256 of folder's files, the same for the same names and texts wherever the folder is. A link in it
+// fingerprint is a SHA-256 of folder's files but the ignored ones, as Ignored names them. It is the same for the same names and texts wherever the folder is. A link in it
 // counts by where it goes. It is empty when the skill's text is itself a link, which can change with no change here, a
 // file can't be read, the folder is too large or ctx ends.
-func fingerprint(ctx context.Context, folder string) string {
+func fingerprint(ctx context.Context, folder string, ignored []string) string {
 	files := os.DirFS(folder)
-	names, links, err := skillFiles(ctx, files)
+	names, links, err := skillFiles(ctx, files, ignored)
 	if err != nil {
 		return ""
 	}
@@ -216,9 +228,9 @@ func fingerprint(ctx context.Context, folder string) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-// skillFiles are the names of a skill's files and links, sorted, and where each link goes. Its error means that they
+// skillFiles are the names of a skill's files and links but the ignored ones, sorted, and where each link goes. Its error means that they
 // can't tell one text of the skill from another.
-func skillFiles(ctx context.Context, files fs.FS) (names []string, links map[string]string, err error) {
+func skillFiles(ctx context.Context, files fs.FS, ignored []string) (names []string, links map[string]string, err error) {
 	links = map[string]string{}
 	var size int64
 	err = fs.WalkDir(files, ".", func(name string, entry fs.DirEntry, err error) error {
@@ -230,9 +242,9 @@ func skillFiles(ctx context.Context, files fs.FS) (names []string, links map[str
 			return ctx.Err()
 		case isLink && name == "SKILL.md":
 			return fs.ErrInvalid
-		case slices.Contains(leftovers, entry.Name()) && entry.IsDir():
+		case entry.IsDir() && (slices.Contains(leftovers, entry.Name()) || slices.Contains(ignored, name+"/")):
 			return fs.SkipDir
-		case slices.Contains(leftovers, entry.Name()), !isLink && !entry.Type().IsRegular():
+		case slices.Contains(leftovers, entry.Name()), slices.Contains(ignored, name), !isLink && !entry.Type().IsRegular():
 			return nil
 		}
 		names = append(names, name)

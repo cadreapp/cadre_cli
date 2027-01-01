@@ -174,14 +174,26 @@ func seenText(milestone milestoneRef, repo string, entries []outbox.Entry) strin
 	return b.String()
 }
 
-// seenSkills groups entries, which are the oldest first, by skill. A plugin's skill is one skill per marketplace.
+// seenSkills groups entries, which are the oldest first, by skill. A plugin's skill is one skill per marketplace. One
+// whose marketplace isn't known is the only marketplace's that has a skill of that name.
 func seenSkills(entries []outbox.Entry) []*seenSkill {
+	marketplaces := map[string][]string{} // by the skill's name
+	for _, e := range entries {
+		if known := marketplaces[e.Skill.Name]; e.Skill.Marketplace != "" && !slices.Contains(known, e.Skill.Marketplace) {
+			marketplaces[e.Skill.Name] = append(known, e.Skill.Marketplace)
+		}
+	}
 	var skills []*seenSkill
 	for _, e := range entries {
-		i := slices.IndexFunc(skills, func(s *seenSkill) bool { return s.name == e.Skill.Name && s.marketplace == e.Skill.Marketplace })
+		marketplace := e.Skill.Marketplace
+		isCommitted := e.Skill.Folder != "" && marketplace == ""
+		if known := marketplaces[e.Skill.Name]; len(known) == 1 && !isCommitted {
+			marketplace = known[0]
+		}
+		i := slices.IndexFunc(skills, func(s *seenSkill) bool { return s.name == e.Skill.Name && s.marketplace == marketplace })
 		if i < 0 {
 			i = len(skills)
-			skills = append(skills, &seenSkill{name: e.Skill.Name, marketplace: e.Skill.Marketplace})
+			skills = append(skills, &seenSkill{name: e.Skill.Name, marketplace: marketplace})
 		}
 		skill := skills[i]
 		switch {

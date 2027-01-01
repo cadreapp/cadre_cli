@@ -156,8 +156,25 @@ func TestSkillsSeenOfOneSkill(t *testing.T) {
 		{"one name from a marketplace and from one that isn't known", func(r *skillsRig) {
 			r.seen("14:00", version("1.0.0", "f1", ""), nil)
 			r.seen("15:00", outbox.Skill{Name: "greet:hello"}, nil)
+			r.reviewed("16:00", outbox.Skill{Name: "greet:hello"}, outbox.Followed, 2)
+		}, "greet:hello\n  1.0.0, first loaded Dec 29 14:00 by the agent, in time\n" +
+			"  version not known, first loaded Dec 29 15:00 by the agent, in time\n  The review says it was followed, in 2 files\n"},
+		{"one name from a marketplace that isn't known, then from one that is", func(r *skillsRig) {
+			r.seen("14:00", outbox.Skill{Name: "greet:hello"}, nil)
+			r.reviewed("15:00", version("1.0.0", "f1", ""), outbox.Followed, 2)
+		}, "greet:hello\n  version not known, first loaded Dec 29 14:00 by the agent, in time\n  The review says it was followed, in 2 files\n"},
+		{"one name from two marketplaces and from one that isn't known", func(r *skillsRig) {
+			r.seen("14:00", version("1.0.0", "f1", ""), nil)
+			r.seen("15:00", outbox.Skill{Name: "greet:hello", Marketplace: "globex", Version: "2.0.0", Fingerprint: "f1"}, nil)
+			r.reviewed("16:00", outbox.Skill{Name: "greet:hello"}, outbox.Followed, 2)
 		}, "greet:hello (acme)\n  1.0.0, first loaded Dec 29 14:00 by the agent, in time\n  Not reviewed yet\n" +
-			"greet:hello\n  version not known, first loaded Dec 29 15:00 by the agent, in time\n  Not reviewed yet\n"},
+			"greet:hello (globex)\n  2.0.0, first loaded Dec 29 15:00 by the agent, in time\n  Not reviewed yet\n" +
+			"greet:hello\n  Not seen loading\n  The review says it was followed, in 2 files\n"},
+		{"a plugin's skill and a committed one of its name", func(r *skillsRig) {
+			r.seen("14:00", version("1.0.0", "f1", ""), nil)
+			r.seen("15:00", outbox.Skill{Name: "greet:hello", Folder: "greet/.claude/skills/hello", Fingerprint: "f2"}, nil)
+		}, "greet:hello (acme)\n  1.0.0, first loaded Dec 29 14:00 by the agent, in time\n  Not reviewed yet\n" +
+			"greet:hello\n  committed, commit not known, first loaded Dec 29 15:00 by the agent, in time\n  Not reviewed yet\n"},
 		{"text that drives a terminal", func(r *skillsRig) {
 			r.seen("14:00", outbox.Skill{Name: "x:\x1b[31mred", Marketplace: "m", Version: "1\x1b[0m", Commit: "a\x1bb"}, nil)
 			r.reviewed("15:00", outbox.Skill{Name: "x:\x1b[31mred", Marketplace: "m"}, outbox.Broken, 1, outbox.Rule{Rule: "\x1b#1", About: "a\x1bb"})

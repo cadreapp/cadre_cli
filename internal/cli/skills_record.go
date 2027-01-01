@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -37,6 +38,11 @@ func runSkillsRecord(env Env, args []string) int {
 	agent, rest, _ := takeFlag(args, "--agent") // a flag given wrong names no agent
 	if agent != agentClaude || len(rest) > 0 {
 		return 0
+	}
+	// git gives these to a hook it runs, and a session started there passes them on: they would name its repository,
+	// whatever folder the agent is in.
+	for _, name := range []string{"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"} {
+		os.Unsetenv(name)
 	}
 	if load, ok := hook.Claude(env.stdin()); ok {
 		recordLoad(env, load)

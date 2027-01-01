@@ -348,6 +348,20 @@ func (c Checkout) LastCommit(ctx context.Context, folder string) (string, error)
 	return runUnattended(ctx, c.Dir, "rev-list", "-1", "HEAD", "--", path)
 }
 
+// Ignored is what git ignores in folder, a path from the top level, each by its path in folder. A folder ignored whole
+// is named alone, with a slash at its end.
+func (c Checkout) Ignored(ctx context.Context, folder string) ([]string, error) {
+	out, err := runUnattended(ctx, c.Dir, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z", "--", ":(literal)"+folder)
+	if err != nil {
+		return nil, err
+	}
+	names := strings.FieldsFunc(out, func(r rune) bool { return r == 0 })
+	for i, path := range names {
+		names[i] = strings.TrimPrefix(path, folder+"/")
+	}
+	return names, nil
+}
+
 // Fetch updates origin/main and nothing else. Naming the ref makes a main deleted on origin an error instead of a stale
 // origin/main, without pruning the person's other refs. Its error holds git's message.
 func (c Checkout) Fetch(ctx context.Context) error {

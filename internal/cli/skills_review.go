@@ -140,7 +140,7 @@ func (c reviewCommand) print(entry outbox.Entry, recorded, leftOut []string) int
 	}
 	fmt.Fprintf(c.env.Stdout, "Recorded the review of %d %s on %s/%d.\n", len(recorded), skills, entry.Project, entry.Milestone)
 	if len(leftOut) > 0 {
-		fmt.Fprintf(c.env.Stdout, "Left out %s: only a plugin's skill, or one committed in this repo, is recorded.\n", printableList(leftOut))
+		fmt.Fprintf(c.env.Stdout, "Left out %s: only an installed plugin's skill, or one committed in this repo, is recorded.\n", printableList(leftOut))
 	}
 	return 0
 }

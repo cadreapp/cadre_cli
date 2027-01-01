@@ -355,6 +355,19 @@ func TestSkillsRecordWritesNothing(t *testing.T) {
 			r.write(filepath.Join(r.claude, "commands", "greet", "hello.md"), "mine")
 		}},
 		{name: "a personal skill", input: func(r *skillsRig) string { return load(r.clone, "my-notes", nil) }},
+		{name: "a skill of no installed plugin", input: func(r *skillsRig) string { return load(r.clone, "uploads:notes", nil) }},
+		{name: "another repository, while git runs a hook of this one", input: func(r *skillsRig) string {
+			other := r.t.TempDir()
+			mustGit(r.t, other, "init", "-b", "main")
+			mustGit(r.t, other, "remote", "add", "origin", "https://github.com/colette-club/other.git")
+			for name, value := range map[string]string{
+				"GIT_DIR": filepath.Join(r.clone, ".git"), "GIT_COMMON_DIR": filepath.Join(r.clone, ".git"),
+				"GIT_WORK_TREE": r.clone, "GIT_INDEX_FILE": filepath.Join(r.clone, ".git", "index"),
+			} {
+				r.t.Setenv(name, value)
+			}
+			return load(other, "greet:hello", nil)
+		}},
 		{name: "bad JSON", input: func(*skillsRig) string { return "{" }},
 		{name: "another agent", args: []string{"--agent", "codex"}},
 		{name: "no agent", args: []string{}},

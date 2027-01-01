@@ -851,7 +851,7 @@ func TestSkillsSeenIsDocumentedInStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := squashed(helpFor(t, srv, "help", "skills", "seen"))
-	for _, want := range []string{"in time", "outside docs", "late", "review had started", "this computer alone", "the hooks missed"} {
+	for _, want := range []string{"in time", "outside docs", "late", "isn't known on a branch made from another one", "older than itself", "review had started", "A skill that an agent starts with isn't shown", "this computer alone", "the hooks missed"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the help doesn't say %q", want)
 		}
@@ -870,7 +870,7 @@ func TestSkillsReviewIsDocumentedInStep(t *testing.T) {
 		}
 	}
 	record := squashed(helpFor(t, srv, "help", "skills", "record"))
-	for _, want := range []string{"hook", "prints nothing", "exits 0", "90 days", "never sent", "Neither a personal skill, nor what you write to the agent, nor what a skill is given"} {
+	for _, want := range []string{"hook", "prints nothing", "exits 0", "90 days", "never sent", "never records a personal skill, one that no installed plugin brings, what you write to the agent or what a skill is given"} {
 		if !strings.Contains(record, want) {
 			t.Errorf("the help of skills record doesn't say %q", want)
 		}

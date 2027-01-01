@@ -76,7 +76,7 @@ func TestSkillsReviewOfANamedMilestone(t *testing.T) {
 }
 
 func TestSkillsReviewLeavesOutWhatTheTeamDoesNotHave(t *testing.T) {
-	const why = "only a plugin's skill, or one committed in this repo, is recorded.\n"
+	const why = "only an installed plugin's skill, or one committed in this repo, is recorded.\n"
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")
 

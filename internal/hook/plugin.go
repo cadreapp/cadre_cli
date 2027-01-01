@@ -59,22 +59,24 @@ func (l *oneOrMore) UnmarshalJSON(text []byte) error {
 	return nil
 }
 
-// plugin is the one plugin whose skills' names start with prefix, in the version the session loaded. It is false when
-// there is none, or when nothing tells several apart.
-func (f Finder) plugin(ctx context.Context, prefix string) (plugin, bool) {
-	var installed struct {
+// plugin is the one plugin whose skills' names start with prefix, in the version the session loaded, or the zero plugin
+// when which one isn't known. It is false when none is installed, for any project.
+func (f Finder) plugin(ctx context.Context, prefix string) (loaded plugin, installed bool) {
+	var file struct {
 		Plugins map[string][]row `json:"plugins"`
 	}
-	readJSON(filepath.Join(f.ClaudeDir, "plugins", "installed_plugins.json"), &installed)
+	readJSON(filepath.Join(f.ClaudeDir, "plugins", "installed_plugins.json"), &file)
 	var found []plugin
 	marked := false
-	for _, key := range slices.Sorted(maps.Keys(installed.Plugins)) {
+	for _, key := range slices.Sorted(maps.Keys(file.Plugins)) {
+		rows := file.Plugins[key]
 		at := strings.LastIndex(key, "@")
-		if at < 0 {
+		if at < 0 || len(rows) == 0 {
 			continue
 		}
 		p := plugin{name: key[:at], marketplace: key[at+1:]}
-		if !f.version(ctx, &p, installed.Plugins[key]) {
+		installed = installed || p.name == prefix || slices.ContainsFunc(rows, func(r row) bool { return readManifest(r.InstallPath).Name == prefix })
+		if !f.version(ctx, &p, rows) {
 			continue
 		}
 		marked = marked || p.inUse
@@ -88,7 +90,7 @@ func (f Finder) plugin(ctx context.Context, prefix string) (plugin, bool) {
 		found = slices.DeleteFunc(found, func(p plugin) bool { return !p.inUse })
 	}
 	if len(found) != 1 {
-		return plugin{}, false
+		return plugin{}, installed
 	}
 	return found[0], true
 }
@@ -113,16 +115,34 @@ func (f Finder) version(ctx context.Context, p *plugin, rows []row) bool {
 		return true // its version isn't known
 	}
 	p.row = row{InstallPath: folders[0], Version: filepath.Base(folders[0])}
-	if i := slices.IndexFunc(rows, func(r row) bool { return r.InstallPath == folders[0] }); i >= 0 {
+	// Every project that has the version has it in this folder, and each row can name another commit.
+	rows = slices.DeleteFunc(slices.Clone(rows), func(r row) bool { return r.InstallPath != folders[0] })
+	if i := f.firstThatApplies(ctx, rows); i >= 0 {
 		p.row = rows[i]
+	} else if len(rows) > 0 {
+		p.row = rows[0]
+		if slices.ContainsFunc(rows, func(r row) bool { return r.Commit != rows[0].Commit }) {
+			p.row.Commit = ""
+		}
 	}
 	return true
+}
+
+// startOnly is a commit of which Claude Code keeps the first 12 characters, then zeros and digits of its own.
+var startOnly = regexp.MustCompile(`^[0-9a-f]{12}0{7}`)
+
+// commit is what the row says of the commit, without what Claude Code made up.
+func (r row) commit() string {
+	if startOnly.MatchString(r.Commit) {
+		return r.Commit[:12]
+	}
+	return r.Commit
 }
 
 // foldersInUse are the versions of a plugin that Claude Code marked as loaded by the session's process, with a file
 // named after it in <version>/.in_use. Every version of a plugin is in one folder.
 func (f Finder) foldersInUse(rows []row) []string {
-	if f.Process == "" || len(rows) == 0 {
+	if f.Process == "" {
 		return nil
 	}
 	versions := filepath.Dir(rows[0].InstallPath)
@@ -261,12 +281,13 @@ func at(address, folder string) source {
 	return source{repositoryAddress(address), folder}
 }
 
-// domain is a server's name on the web. An ssh alias, such as work or github.com-work, stands for another server.
+// domain is a server's name on the web. An ssh alias, such as work or github.com-work, stands for another server. One
+// written like a server's name, such as github.work, can't be told from it: ssh could say, but it can run commands.
 var domain = regexp.MustCompile(`\.[a-z0-9]+$`)
 
 // repositoryAddress is the web address of the repository that a git address names, such as https://github.com/a/b,
 // without a user name, a password or .git. It is empty for a local folder and for an address that can't be read for
-// sure, could be an ssh alias's, or could hold a password typed in the wrong place.
+// sure, has an ssh alias that isn't written like a domain, or could hold a password typed in the wrong place.
 func repositoryAddress(address string) string {
 	remote, ok := git.ParseRemote(address)
 	if !ok || !strings.Contains(remote.Path, "/") || strings.ContainsAny(remote.Path, "@?#") {
