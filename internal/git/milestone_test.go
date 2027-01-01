@@ -153,34 +153,57 @@ func TestDefaultBranchWhenGitFails(t *testing.T) {
 	}
 }
 
+// changed is what CodeChanged says of the branch checked out at dir.
+func changed(t *testing.T, dir string) (git.CodeChange, error) {
+	t.Helper()
+	c := openAt(t, dir)
+	branch, err := c.Branch(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, err := c.BranchStart(context.Background(), branch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.CodeChanged(context.Background(), start)
+}
+
 func TestCodeChanged(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		change func(t *testing.T, origin, work string)
-		want   bool
+		want   git.CodeChange
 	}{
-		{"a new branch", func(*testing.T, string, string) {}, false},
-		{"a commit under docs", func(t *testing.T, _, work string) { commitIn(t, work, "docs/plan.md") }, false},
-		{"an untracked file under docs", func(t *testing.T, _, work string) { writeIn(t, work, "docs/plan.md") }, false},
+		{"a new branch", func(*testing.T, string, string) {}, git.NoCode},
+		{"a commit under docs", func(t *testing.T, _, work string) { commitIn(t, work, "docs/plan.md") }, git.NoCode},
+		{"an untracked file under docs", func(t *testing.T, _, work string) { writeIn(t, work, "docs/plan.md") }, git.NoCode},
 		{"an ignored file", func(t *testing.T, _, work string) {
 			write(t, filepath.Join(work, ".git", "info", "exclude"), "ignored.txt\n")
 			writeIn(t, work, "ignored.txt")
-		}, false},
+		}, git.NoCode},
 		{"a commit only on the default branch", func(t *testing.T, origin, work string) {
 			other := filepath.Join(t.TempDir(), "other")
 			run(t, work, "clone", origin, other)
 			commit(t, other, "later.txt")
 			run(t, other, "push", "origin", "main")
 			run(t, work, "fetch", "origin")
-		}, false},
-		{"a commit", func(t *testing.T, _, work string) { commitIn(t, work, "lib/code.go") }, true},
-		{"an unstaged edit", func(t *testing.T, _, work string) { write(t, filepath.Join(work, "first.txt"), "edited") }, true},
+		}, git.NoCode},
+		{"a commit", func(t *testing.T, _, work string) { commitIn(t, work, "lib/code.go") }, git.CommittedCode},
+		{"a commit and an edit", func(t *testing.T, _, work string) {
+			commitIn(t, work, "lib/code.go")
+			write(t, filepath.Join(work, "first.txt"), "edited")
+		}, git.CommittedCode},
+		{"an unstaged edit", func(t *testing.T, _, work string) { write(t, filepath.Join(work, "first.txt"), "edited") }, git.UncommittedCode},
 		{"a staged edit", func(t *testing.T, _, work string) {
 			write(t, filepath.Join(work, "first.txt"), "edited")
 			run(t, work, "add", "first.txt")
-		}, true},
-		{"an untracked file", func(t *testing.T, _, work string) { writeIn(t, work, "new.go") }, true},
-		{"a docs folder that isn't the top one", func(t *testing.T, _, work string) { commitIn(t, work, "lib/docs/code.go") }, true},
+		}, git.UncommittedCode},
+		{"an untracked file", func(t *testing.T, _, work string) { writeIn(t, work, "new.go") }, git.UncommittedCode},
+		{"a new file beside an old one", func(t *testing.T, _, work string) {
+			writeOld(t, work, "lib/a notes.md")
+			writeIn(t, work, "lib/new one.go")
+		}, git.UncommittedCode},
+		{"a docs folder that isn't the top one", func(t *testing.T, _, work string) { commitIn(t, work, "lib/docs/code.go") }, git.CommittedCode},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			origin, work := clone(t)
@@ -190,11 +213,58 @@ func TestCodeChanged(t *testing.T) {
 			if err := os.MkdirAll(sub, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			got, err := openAt(t, sub).CodeChanged(context.Background())
+			got, err := changed(t, sub)
 			if err != nil || got != c.want {
-				t.Errorf("CodeChanged = %t, %v, want %t", got, err, c.want)
+				t.Errorf("CodeChanged = %v, %v, want %v", got, err, c.want)
 			}
 		})
+	}
+}
+
+// An untracked file older than the branch can be a stray one, or the start of the branch's code.
+func TestCodeChangedWithAnOlderFile(t *testing.T) {
+	_, work := clone(t)
+	run(t, work, "switch", "-c", "feature")
+	writeOld(t, work, ".reviews/old.md")
+	if got, err := changed(t, work); err == nil {
+		t.Errorf("CodeChanged = %v with no error, want one", got)
+	}
+	commitIn(t, work, "lib/code.go")
+	if got, err := changed(t, work); err != nil || got != git.CommittedCode {
+		t.Errorf("with a commit too: %v, %v, want committed code", got, err)
+	}
+}
+
+// A branch made from another one that isn't merged holds that one's commits, which aren't its own.
+func TestCodeChangedOnAStackedBranch(t *testing.T) {
+	_, work := clone(t)
+	run(t, work, "switch", "-c", "below")
+	commitIn(t, work, "lib/below.go")
+	run(t, work, "switch", "-c", "above")
+	if got, err := changed(t, work); err == nil {
+		t.Errorf("CodeChanged = %v with no error, want one", got)
+	}
+	writeIn(t, work, "lib/above.go")
+	if got, err := changed(t, work); err != nil || got != git.UncommittedCode {
+		t.Errorf("with a file of its own: %v, %v, want code that isn't committed", got, err)
+	}
+}
+
+// Without the branch's reflog, neither its commits nor its untracked files are known to be its own.
+func TestCodeChangedWithoutTheBranchsStart(t *testing.T) {
+	_, work := clone(t)
+	run(t, work, "switch", "-c", "feature")
+	if err := os.RemoveAll(filepath.Join(work, ".git", "logs")); err != nil {
+		t.Fatal(err)
+	}
+	writeIn(t, work, "new.go")
+	if got, err := changed(t, work); err == nil {
+		t.Errorf("with a new file: %v with no error, want one", got)
+	}
+	run(t, work, "-c", "core.logAllRefUpdates=false", "add", "new.go")
+	run(t, work, "-c", "core.logAllRefUpdates=false", "commit", "-m", "code")
+	if got, err := changed(t, work); err == nil {
+		t.Errorf("with a commit: %v with no error, want one", got)
 	}
 }
 
@@ -208,20 +278,20 @@ func TestCodeChangedOnceTheBranchIsMerged(t *testing.T) {
 	run(t, work, "push", origin, "main")
 	run(t, work, "fetch", "origin")
 	run(t, work, "switch", "feature")
-	if got, err := openAt(t, work).CodeChanged(context.Background()); err == nil {
-		t.Errorf("CodeChanged = %t with no error, want one", got)
+	if got, err := changed(t, work); err == nil {
+		t.Errorf("CodeChanged = %v with no error, want one", got)
 	}
 	write(t, filepath.Join(work, "new.go"), "code")
-	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || !got {
-		t.Errorf("with new code: %t, %v, want true", got, err)
+	if got, err := changed(t, work); err != nil || got != git.UncommittedCode {
+		t.Errorf("with new code: %v, %v, want code that isn't committed", got, err)
 	}
 	if err := os.Remove(filepath.Join(work, "new.go")); err != nil {
 		t.Fatal(err)
 	}
 
 	run(t, work, "switch", "-c", "fresh", "origin/main")
-	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || got {
-		t.Errorf("on a new branch: %t, %v, want false", got, err)
+	if got, err := changed(t, work); err != nil || got != git.NoCode {
+		t.Errorf("on a new branch: %v, %v, want none", got, err)
 	}
 }
 
@@ -243,8 +313,8 @@ func TestWhatTheHookAsksLeavesTheIndexAlone(t *testing.T) {
 	}
 	c := openAt(t, work)
 
-	if got, err := c.CodeChanged(context.Background()); err != nil || got {
-		t.Errorf("CodeChanged = %t, %v, want false", got, err)
+	if got, err := changed(t, work); err != nil || got != git.NoCode {
+		t.Errorf("CodeChanged = %v, %v, want none", got, err)
 	}
 	if got, err := c.LastCommit(context.Background(), "docs/skill"); err != nil || got != run(t, work, "rev-parse", "HEAD") {
 		t.Errorf("LastCommit = %q, %v, want HEAD", got, err)
@@ -279,8 +349,8 @@ func TestCodeChangedFetchesNothing(t *testing.T) {
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
 
-	if got, err := openAt(t, work).CodeChanged(context.Background()); err != nil || !got {
-		t.Errorf("CodeChanged = %t, %v, want true", got, err)
+	if got, err := changed(t, work); err != nil || got != git.CommittedCode {
+		t.Errorf("CodeChanged = %v, %v, want committed code", got, err)
 	}
 	calls, err := os.ReadFile(trace)
 	if err != nil {
@@ -292,8 +362,8 @@ func TestCodeChangedFetchesNothing(t *testing.T) {
 }
 
 func TestCodeChangedWithoutADefaultBranch(t *testing.T) {
-	if got, err := openAt(t, repo(t)).CodeChanged(context.Background()); err == nil {
-		t.Errorf("CodeChanged = %t with no error, want one", got)
+	if got, err := changed(t, repo(t)); err == nil {
+		t.Errorf("CodeChanged = %v with no error, want one", got)
 	}
 }
 
@@ -316,8 +386,9 @@ func TestLastCommit(t *testing.T) {
 	}
 }
 
-func TestBranchCreated(t *testing.T) {
+func TestBranchStart(t *testing.T) {
 	dir := repo(t)
+	first := run(t, dir, "rev-parse", "HEAD")
 	t.Setenv("GIT_COMMITTER_DATE", "2026-12-29T13:00:00Z")
 	run(t, dir, "switch", "-c", "a.b/c")
 	t.Setenv("GIT_COMMITTER_DATE", "2026-12-30T13:00:00Z")
@@ -325,17 +396,17 @@ func TestBranchCreated(t *testing.T) {
 	run(t, dir, "branch", "-m", "renamed")
 	c := openAt(t, dir)
 
-	want := time.Date(2026, 12, 29, 13, 0, 0, 0, time.UTC)
-	if got, err := c.BranchCreated(context.Background(), "renamed"); err != nil || !got.Equal(want) {
-		t.Errorf("BranchCreated = %v, %v, want %v", got, err, want)
+	want := git.Start{Commit: first, At: time.Unix(1798549200, 0)} // 2026-12-29 13:00 UTC
+	if got, err := c.BranchStart(context.Background(), "renamed"); err != nil || got != want {
+		t.Errorf("BranchStart = %v, %v, want %v", got, err, want)
 	}
 	if err := os.RemoveAll(filepath.Join(dir, ".git", "logs")); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := c.BranchCreated(context.Background(), "renamed"); err != nil || !got.IsZero() {
+	if got, err := c.BranchStart(context.Background(), "renamed"); err != nil || got != (git.Start{}) {
 		t.Errorf("with no reflog: %v, %v, want none", got, err)
 	}
-	if got, err := c.BranchCreated(context.Background(), "missing"); err == nil {
+	if got, err := c.BranchStart(context.Background(), "missing"); err == nil {
 		t.Errorf("a branch that isn't there: %v with no error, want git's", got)
 	}
 }
@@ -369,8 +440,8 @@ func TestSignaturesStayOutOfTheAnswers(t *testing.T) {
 	}
 	trace := filepath.Join(t.TempDir(), "trace")
 	t.Setenv("GIT_TRACE", trace)
-	if got, err := c.BranchCreated(context.Background(), "feature"); err != nil || !got.Equal(time.Date(2026, 12, 29, 13, 0, 0, 0, time.UTC)) {
-		t.Errorf("BranchCreated = %v, %v", got, err)
+	if got, err := c.BranchStart(context.Background(), "feature"); err != nil || got.At != time.Unix(1798549200, 0) || got.Commit != run(t, dir, "rev-parse", "HEAD") {
+		t.Errorf("BranchStart = %v, %v", got, err)
 	}
 	calls, err := os.ReadFile(trace)
 	if err != nil {
@@ -389,6 +460,16 @@ func writeIn(t *testing.T, dir, name string) {
 		t.Fatal(err)
 	}
 	write(t, path, name)
+}
+
+// writeOld is writeIn for a file that was there an hour ago.
+func writeOld(t *testing.T, dir, name string) {
+	t.Helper()
+	writeIn(t, dir, name)
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, name), old, old); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func commitIn(t *testing.T, dir, name string) {

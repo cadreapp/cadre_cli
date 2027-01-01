@@ -24,6 +24,9 @@ const (
 	keptDays = 90
 )
 
+// reviewAgents are the agents of the review's plugin. Each has its skill from the start, so nothing says that it loaded.
+var reviewAgents = []string{"review-companion", "security-layer", "checks-runner"}
+
 // recordTimeout is how long record may take to ask git and to read the skill. What it doesn't know by then stays blank.
 // The hook that runs it stops it after 5 seconds.
 var recordTimeout = 3 * time.Second
@@ -58,10 +61,11 @@ func recordLoad(env Env, load hook.Load) {
 	if !ok {
 		return
 	}
-	// What came before tells the timing too, so without it the timing isn't known.
-	if before, _, err := outbox.Read(ctx, dir); err == nil {
-		entry.AfterReview = reviewStarted(before, load.Conversation)
-		entry.CodeBefore = codeBefore(ctx, checkout, before, entry)
+	entry.AfterReview = isReviewAgent(load.Agent)
+	// What came before tells the timing too, so without all of it the timing isn't known.
+	if before, skipped, err := outbox.Related(ctx, dir, entry); err == nil && skipped == 0 {
+		entry.AfterReview = entry.AfterReview || reviewStarted(before, load.Conversation)
+		entry.CodeBefore, entry.CodeCommitted = codeBefore(ctx, checkout, before, entry)
 	}
 	// There is nobody to tell when either fails.
 	_ = outbox.Write(dir, entry)
@@ -151,30 +155,39 @@ func claudeDir(env Env) string {
 	return cmp.Or(env.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(env.Getenv("HOME"), ".claude"))
 }
 
-// reviewStarted is whether a review has started in the conversation, going by the skills recorded in it. Nothing says
-// where a review ends.
+// isReviewAgent is whether agent, with or without its plugin's name before it, is one that a review runs in.
+func isReviewAgent(agent string) bool {
+	return slices.Contains(reviewAgents, agent[strings.LastIndex(agent, ":")+1:])
+}
+
+// reviewStarted is whether a review has started in the conversation, going by what is recorded of it. Nothing says where
+// a review ends.
 func reviewStarted(before []outbox.Entry, conversation string) bool {
 	return slices.ContainsFunc(before, func(e outbox.Entry) bool {
-		return e.Conversation == conversation && e.Skill.Name == reviewSkill
+		return e.Conversation == conversation && (e.AfterReview || e.Skill.Name == reviewSkill)
 	})
 }
 
-// codeBefore is whether the branch had code changes when load happened, or nil when git can't tell. Once it had some, it
-// always has: a merge can hide them from git. A branch made again under the same name starts afresh.
-func codeBefore(ctx context.Context, checkout git.Checkout, before []outbox.Entry, load outbox.Entry) *bool {
-	created, err := checkout.BranchCreated(ctx, load.Branch)
+// codeBefore is whether the branch had code changes when load happened, or nil when git can't tell, and whether some were
+// committed. Once it had a commit with code, it always has: a merge can hide it from git. A branch made again under the
+// same name starts afresh.
+func codeBefore(ctx context.Context, checkout git.Checkout, before []outbox.Entry, load outbox.Entry) (changed *bool, committed bool) {
+	start, err := checkout.BranchStart(ctx, load.Branch)
 	if err != nil {
-		return nil
+		return nil, false
 	}
-	changed := slices.ContainsFunc(before, func(e outbox.Entry) bool {
-		return sameBranch(e, load) && !e.At.Before(created) && e.CodeBefore != nil && *e.CodeBefore
+	committed = slices.ContainsFunc(before, func(e outbox.Entry) bool {
+		return sameBranch(e, load) && !e.At.Before(start.At) && e.CodeCommitted
 	})
-	if !changed {
-		if changed, err = checkout.CodeChanged(ctx); err != nil {
-			return nil
-		}
+	if committed {
+		return &committed, true
 	}
-	return &changed
+	code, err := checkout.CodeChanged(ctx, start)
+	if err != nil {
+		return nil, false
+	}
+	has := code != git.NoCode
+	return &has, code == git.CommittedCode
 }
 
 // sameBranch is whether a and b are of branches with one name, in one repo and for one milestone.

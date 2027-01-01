@@ -28,7 +28,7 @@ func TestClaudeReadsALoad(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]hook.Load{
 		"agent.json":    {Dir: "/home/ada/api", Name: "cadre:cadre", Conversation: conversation, Call: "toolu_agent"},
-		"subagent.json": {Dir: "/home/ada/api", Name: "ash-framework", Conversation: conversation, Call: "toolu_subagent", Subagent: true},
+		"subagent.json": {Dir: "/home/ada/api", Name: "ash-framework", Conversation: conversation, Call: "toolu_subagent", Subagent: true, Agent: "general-purpose"},
 		"typed.json":    {Dir: "/home/ada/api", Name: "cadre:cadre", Conversation: conversation, Typed: true},
 	} {
 		got, ok := hook.Claude(strings.NewReader(fixture(t, name)))

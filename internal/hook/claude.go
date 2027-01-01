@@ -13,6 +13,7 @@ type Load struct {
 	Conversation string
 	Call         string // the tool call's id, empty when a person typed the skill's name
 	Subagent     bool
+	Agent        string // the kind of agent, such as general-purpose, empty for the session's own
 	Typed        bool
 }
 
@@ -25,6 +26,7 @@ type claudeInput struct {
 	Conversation string `json:"session_id"` // a subagent has its parent's
 	Dir          string `json:"cwd"`
 	AgentID      string `json:"agent_id"` // a subagent's, empty for the agent itself
+	Agent        string `json:"agent_type"`
 
 	Tool      string `json:"tool_name"`
 	Call      string `json:"tool_use_id"`
@@ -51,7 +53,7 @@ func Claude(input io.Reader) (Load, bool) {
 	if err := json.Unmarshal(text, &in); err != nil {
 		return Load{}, false
 	}
-	load := Load{Dir: in.Dir, Conversation: in.Conversation, Subagent: in.AgentID != ""}
+	load := Load{Dir: in.Dir, Conversation: in.Conversation, Subagent: in.AgentID != "", Agent: in.Agent}
 	switch in.Event {
 	case "PostToolUse":
 		if in.Tool != "Skill" || in.ToolResponse.Success != nil && !*in.ToolResponse.Success {

@@ -158,7 +158,9 @@ func TestSkillsReviewWithoutWhatItNeeds(t *testing.T) {
 	r.assertOutput(t, r.run("skills", "review", "--file", file), 1, "", untracked)
 
 	t.Chdir(t.TempDir())
-	r.assertOutput(t, r.run("skills", "review", "--file", file), 1, "", "This folder isn't a checkout with an origin. Run cadre skills review in one.\n")
+	for _, args := range [][]string{{"skills", "review", "--file", file}, {"skills", "review", "wish-reminders/3", "--file", file}} {
+		r.assertOutput(t, r.run(args...), 1, "", "This folder isn't a checkout with an origin. Run cadre skills review in one.\n")
+	}
 	if got := r.entries(); len(got) != 0 {
 		t.Errorf("entries = %+v, want none", got)
 	}

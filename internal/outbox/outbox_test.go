@@ -27,7 +27,7 @@ func seen(at time.Time) outbox.Entry {
 			Name: "cadre:cadre", Marketplace: "cadre", Version: "0.53.2", Fingerprint: "f00d",
 			Repository: "https://github.com/cadreapp/cadre_marketplace", Folder: "plugins/cadre/skills/cadre", Commit: "0e1044a",
 		},
-		Subagent: true, CodeBefore: &late, AfterReview: true, Conversation: "session-1", Call: "toolu_1",
+		Subagent: true, CodeBefore: &late, CodeCommitted: true, AfterReview: true, Conversation: "session-1", Call: "toolu_1",
 	}
 }
 
@@ -164,6 +164,35 @@ func TestReadSkipsWhatItCannotRead(t *testing.T) {
 
 	if len(got) != 1 || skipped != 4 {
 		t.Errorf("%d entries, %d skipped, want 1 and 4: the cut-off file, the newer one, the one with a number as its kind and the folder", len(got), skipped)
+	}
+}
+
+func TestRelatedIsTheSameConversationOrBranch(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "skills")
+	at := noon
+	for call, change := range map[string]func(*outbox.Entry){
+		"conversation": func(e *outbox.Entry) { e.Repo, e.Branch = "web", "other" },
+		"branch":       func(e *outbox.Entry) { e.Conversation = "session-2" },
+		"organization": func(e *outbox.Entry) { e.Conversation, e.Organization = "session-2", "acme" },
+		"project":      func(e *outbox.Entry) { e.Conversation, e.Project = "session-2", "gift-wrapping" },
+		"milestone":    func(e *outbox.Entry) { e.Conversation, e.Milestone = "session-2", 4 },
+		"repo":         func(e *outbox.Entry) { e.Conversation, e.Repo = "session-2", "web" },
+		"its name":     func(e *outbox.Entry) { e.Conversation, e.Branch = "session-2", "wish-reminders-4" },
+	} {
+		e := seen(at)
+		e.Call = call
+		change(&e)
+		mustWrite(t, dir, e)
+	}
+
+	got, skipped, err := outbox.Related(context.Background(), dir, seen(at))
+
+	calls := map[string]bool{}
+	for _, e := range got {
+		calls[e.Call] = true
+	}
+	if want := map[string]bool{"conversation": true, "branch": true}; err != nil || skipped != 0 || !reflect.DeepEqual(calls, want) {
+		t.Errorf("Related = %v, %d skipped, %v, want %v", calls, skipped, err, want)
 	}
 }
 

@@ -155,16 +155,45 @@ func TestSkillsRecordAfterAReviewStarted(t *testing.T) {
 	}
 }
 
+// The review-companion plugin's agents have their skill from the start, so no load of it says that a review started.
+func TestSkillsRecordInTheReviewAgent(t *testing.T) {
+	for agent, want := range map[string]bool{
+		"engineering-review:review-companion": true,
+		"engineering-review:security-layer":   true,
+		"engineering-review:checks-runner":    true,
+		"review-companion":                    true, // as a session started with --agent can name it
+		"feature-dev:code-reviewer":           false,
+	} {
+		t.Run(agent, func(t *testing.T) {
+			r := newSkillsRig(t)
+			r.track("colette/wish-reminders/3")
+
+			r.record(load(r.clone, "greet:hello", map[string]any{"agent_id": "a1", "agent_type": agent}))
+			r.record(load(r.clone, "greet:hello", nil))
+			r.record(load(r.clone, "greet:hello", map[string]any{"session_id": "session-2"}))
+
+			var got []bool
+			for _, e := range r.entries() {
+				got = append(got, e.AfterReview)
+			}
+			if want := []bool{want, want, false}; !reflect.DeepEqual(got, want) {
+				t.Errorf("after a review started = %v, want %v: the agent's load, the next one and another conversation's", got, want)
+			}
+		})
+	}
+}
+
+// Once the branch is merged, git shows its code no more.
 func TestSkillsRecordRemembersThatCodeCameFirst(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")
-	code := filepath.Join(r.clone, "code.go")
-	r.write(code, "code")
+	r.write(filepath.Join(r.clone, "code.go"), "code")
+	mustGit(t, r.clone, "add", "code.go")
+	mustGit(t, r.clone, "commit", "-m", "code")
 	r.record(load(r.clone, "greet:hello", nil))
-	if err := os.Remove(code); err != nil {
-		t.Fatal(err)
-	}
-	r.record(load(r.clone, "greet:hello", nil)) // as once the branch is merged: nothing shows
+	mustGit(t, r.clone, "update-ref", "refs/remotes/origin/main", "HEAD") // as a merge without a merge commit does
+	r.record(load(r.clone, "greet:hello", nil))
+	r.record(load(r.clone, "greet:hello", nil)) // which has only what the two before remembered
 	mustGit(t, r.clone, "switch", "-c", "other")
 	mustGit(t, r.clone, "config", "branch.other.cadreMilestone", "colette/wish-reminders/3")
 	r.record(load(r.clone, "greet:hello", nil))
@@ -176,8 +205,25 @@ func TestSkillsRecordRemembersThatCodeCameFirst(t *testing.T) {
 	for _, e := range r.entries() {
 		got = append(got, e.CodeBefore != nil && *e.CodeBefore)
 	}
-	if want := []bool{true, true, false, false}; !reflect.DeepEqual(got, want) {
+	if want := []bool{true, true, true, false, false}; !reflect.DeepEqual(got, want) {
 		t.Errorf("late = %v, want %v: the branch's own code, for that milestone", got, want)
+	}
+}
+
+// A file that is there and then gone may never have been the branch's code.
+func TestSkillsRecordForgetsAFileThatIsGone(t *testing.T) {
+	r := newSkillsRig(t)
+	r.track("colette/wish-reminders/3")
+	stray := filepath.Join(r.clone, "notes.txt")
+	r.write(stray, "notes")
+	r.record(load(r.clone, "greet:hello", nil))
+	if err := os.Remove(stray); err != nil {
+		t.Fatal(err)
+	}
+	r.record(load(r.clone, "greet:hello", nil))
+
+	if got := r.entries(); len(got) != 2 || !*got[0].CodeBefore || *got[1].CodeBefore {
+		t.Errorf("entries = %+v, want late, then in time", got)
 	}
 }
 
@@ -188,7 +234,7 @@ func TestSkillsRecordForgetsADeletedBranchsCode(t *testing.T) {
 	late := true
 	if err := outbox.Write(r.outbox(), outbox.Entry{
 		Kind: outbox.Seen, At: time.Now().Add(-time.Hour), Organization: "colette", Project: "wish-reminders", Milestone: 3,
-		Repo: "api", Branch: "wish-reminders-3", CodeBefore: &late,
+		Repo: "api", Branch: "wish-reminders-3", CodeBefore: &late, CodeCommitted: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -200,13 +246,57 @@ func TestSkillsRecordForgetsADeletedBranchsCode(t *testing.T) {
 	}
 }
 
-func TestSkillsRecordWhenGitCannotTellTheBranchsAge(t *testing.T) {
-	r := newSkillsRig(t)
-	r.track("colette/wish-reminders/3")
-	failingGit(t, "reflog show")
-	r.record(load(r.clone, "greet:hello", nil))
-	if got := r.entries(); len(got) != 1 || got[0].CodeBefore != nil {
-		t.Errorf("entries = %+v, want one with no answer on the code", got)
+func TestSkillsRecordWhenGitCannotTellTheTiming(t *testing.T) {
+	for _, call := range []string{"reflog show", "for-each-ref"} {
+		t.Run(call, func(t *testing.T) {
+			r := newSkillsRig(t)
+			r.track("colette/wish-reminders/3")
+			failingGit(t, call)
+			r.record(load(r.clone, "greet:hello", nil))
+			if got := r.entries(); len(got) != 1 || got[0].CodeBefore != nil {
+				t.Errorf("entries = %+v, want one with no answer on the code", got)
+			}
+		})
+	}
+}
+
+// The hook runs at every load, so what it does can't grow with what is recorded elsewhere.
+func TestSkillsRecordOpensOnlyItsOwnEntries(t *testing.T) {
+	late := true
+	for _, c := range []struct {
+		name  string
+		entry outbox.Entry
+		known bool // whether the load's timing is
+	}{
+		{"another conversation on another branch", outbox.Entry{Conversation: "session-2", Branch: "other"}, true},
+		{"the same conversation", outbox.Entry{Conversation: "session-1", Branch: "other"}, false},
+		{"the same branch", outbox.Entry{Conversation: "session-2", Branch: "wish-reminders-3"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newSkillsRig(t)
+			r.track("colette/wish-reminders/3")
+			e := c.entry
+			e.Kind, e.At, e.CodeBefore = outbox.Seen, time.Now(), &late
+			e.Organization, e.Project, e.Milestone, e.Repo = "colette", "wish-reminders", 3, "api"
+			if err := outbox.Write(r.outbox(), e); err != nil {
+				t.Fatal(err)
+			}
+			files, err := os.ReadDir(r.outbox())
+			if err != nil || len(files) != 1 {
+				t.Fatalf("%d files, %v", len(files), err)
+			}
+			damaged := filepath.Join(r.outbox(), files[0].Name())
+			r.write(damaged, "damaged")
+
+			r.record(load(r.clone, "greet:hello", nil))
+
+			if err := os.Remove(damaged); err != nil {
+				t.Fatal(err)
+			}
+			if got := r.entries(); len(got) != 1 || (got[0].CodeBefore != nil) != c.known {
+				t.Errorf("entries = %+v, want one whose timing is known: %t", got, c.known)
+			}
+		})
 	}
 }
 

@@ -154,16 +154,23 @@ func (c Checkout) SetMilestone(ctx context.Context, branch, milestone string) er
 	return err
 }
 
-// BranchCreated is when the branch was made in this repository, by its reflog, or the zero time when it has none left.
-func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error) {
-	out, err := run(ctx, c.Dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%gd", "refs/heads/"+branch, "--")
+// Start is where and when a branch was made in this repository. It is zero when that isn't known.
+type Start struct {
+	Commit string
+	At     time.Time
+}
+
+// BranchStart is where the branch was made, by its reflog, or the zero Start when it has none left.
+func (c Checkout) BranchStart(ctx context.Context, branch string) (Start, error) {
+	out, err := run(ctx, c.Dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H %gd", "refs/heads/"+branch, "--")
 	if err != nil || out == "" {
-		return time.Time{}, err
+		return Start{}, err
 	}
-	// The oldest line is the last, and reads <branch>@{<seconds>}.
-	oldest := out[strings.LastIndex(out, "@{")+2:]
-	seconds, err := strconv.ParseInt(strings.TrimSuffix(oldest, "}"), 10, 64)
-	return time.Unix(seconds, 0), err
+	// The oldest line is the last, and reads <commit> <branch>@{<seconds>}.
+	oldest := out[strings.LastIndex(out, "\n")+1:]
+	commit, _, _ := strings.Cut(oldest, " ")
+	seconds, err := strconv.ParseInt(strings.TrimSuffix(oldest[strings.LastIndex(oldest, "@{")+2:], "}"), 10, 64)
+	return Start{commit, time.Unix(seconds, 0)}, err
 }
 
 // DefaultBranch is origin's default branch as of the last fetch: the one origin/HEAD points at, else main, else
@@ -193,39 +200,87 @@ func (c Checkout) DefaultBranch(ctx context.Context) (string, error) {
 // errNoDefaultBranch means origin has no default branch here, so nothing can be compared with it.
 var errNoDefaultBranch = errors.New("origin has no default branch in this checkout")
 
-// CodeChanged reports whether the branch has had anything but the top docs folder change since it left the default
-// branch: a commit, an edit, staged or not, or an untracked file. Ignored files don't count. Once the branch is merged with
-// a merge commit, it can't tell, which is an error.
-func (c Checkout) CodeChanged(ctx context.Context) (bool, error) {
+// CodeChange is what a branch has of its own outside the top docs folder.
+type CodeChange int
+
+const (
+	NoCode CodeChange = iota
+	UncommittedCode
+	CommittedCode // and maybe some that isn't committed
+)
+
+// What keeps CodeChanged from telling.
+var (
+	errStacked  = errors.New("the branch was made from commits that aren't in origin's default branch")
+	errOlder    = errors.New("the branch has untracked files older than itself")
+	errMerged   = errors.New("the branch is merged into origin's default branch")
+	errNoBranch = errors.New("origin has no default branch in this checkout")
+)
+
+// CodeChanged is what the branch checked out, made at start, has had changed outside the top docs folder since it left
+// the default branch: a commit, an edit, staged or not, or an untracked file. Ignored files don't count. What may not be
+// the branch's own is an error: the commits of one made from another branch, or from an unknown place, an untracked file
+// older than the branch, and no change at all once the branch is merged with a merge commit.
+func (c Checkout) CodeChanged(ctx context.Context, start Start) (CodeChange, error) {
 	branch, err := c.DefaultBranch(ctx)
 	if err != nil {
-		return false, err
+		return NoCode, err
 	}
 	if branch == "" {
-		return false, errNoDefaultBranch
+		return NoCode, errNoBranch
 	}
-	base, err := run(ctx, c.Dir, "merge-base", "HEAD", "refs/remotes/origin/"+branch)
+	branch = "refs/remotes/origin/" + branch
+	base, err := run(ctx, c.Dir, "merge-base", "HEAD", branch)
 	if err != nil {
-		return false, err
+		return NoCode, err
 	}
-	code := []string{"--", ".", ":(exclude)docs"}
 	committed, err := runUnattended(ctx, c.Dir, append([]string{"diff", "--name-only", "--no-renames", base, "HEAD"}, code...)...)
-	if err != nil || committed != "" {
-		return committed != "", err
+	if err != nil {
+		return NoCode, err
 	}
-	edited, err := runUnattended(ctx, c.Dir, append([]string{"status", "--porcelain", "--no-renames", "--untracked-files=normal"}, code...)...)
-	if err != nil || edited != "" {
-		return edited != "", err
+	if committed != "" {
+		if _, err := runUnattended(ctx, c.Dir, "merge-base", "--is-ancestor", start.Commit, branch); err == nil {
+			return CommittedCode, nil
+		}
 	}
-	merged, err := c.mergedInto(ctx, "refs/remotes/origin/"+branch)
+	edited, err := c.edited(ctx, start)
+	switch {
+	case err != nil:
+		return NoCode, err
+	case edited:
+		return UncommittedCode, nil
+	case committed != "":
+		return NoCode, errStacked
+	}
+	merged, err := c.mergedInto(ctx, branch)
 	if err == nil && merged {
 		err = errMerged
 	}
-	return false, err
+	return NoCode, err
 }
 
-// errMerged means the branch came into the default branch, so git no longer tells which changes were its own.
-var errMerged = errors.New("the branch is merged into origin's default branch")
+// code are the paths of a checkout's code for git, which is everything but the top docs folder.
+var code = []string{"--", ".", ":(exclude)docs"}
+
+// edited reports whether the checkout has code that isn't committed. Its error is errOlder when all it has is untracked
+// files older than the branch: a stray one, or the start of the branch's code.
+func (c Checkout) edited(ctx context.Context, start Start) (bool, error) {
+	out, err := runUnattended(ctx, c.Dir, append([]string{"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"}, code...)...)
+	if err != nil || out == "" {
+		return false, err
+	}
+	for change := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
+		name, untracked := strings.CutPrefix(change, "?? ")
+		if !untracked {
+			return true, nil
+		}
+		file, err := os.Lstat(filepath.Join(c.Dir, name))
+		if err == nil && !start.At.IsZero() && !file.ModTime().Before(start.At) {
+			return true, nil
+		}
+	}
+	return false, errOlder
+}
 
 // mergedInto reports whether HEAD came into branch through a merge commit, so its changes show no more. A HEAD that
 // branch itself was at, as on a branch just made, is not merged.

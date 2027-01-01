@@ -37,11 +37,11 @@ func missedLoads(ctx context.Context, finder hook.Finder, claudeDir, branch stri
 	if err != nil {
 		return nil, err
 	}
-	created, err := finder.Checkout.BranchCreated(ctx, branch)
+	start, err := finder.Checkout.BranchStart(ctx, branch)
 	if err != nil {
 		return nil, err
 	}
-	transcripts, err := transcriptsOf(claudeDir, []string{main, finder.Checkout.Dir}, created)
+	transcripts, err := transcriptsOf(claudeDir, []string{main, finder.Checkout.Dir}, start.At)
 	if err != nil {
 		return nil, err
 	}
