@@ -68,6 +68,7 @@ func (f Finder) plugin(ctx context.Context, prefix string) (loaded plugin, insta
 	readJSON(filepath.Join(f.ClaudeDir, "plugins", "installed_plugins.json"), &file)
 	var found []plugin
 	marked := false
+	lookedIn := map[string]bool{} // a plugin has a row for each project, and most are of one folder
 	for _, key := range slices.Sorted(maps.Keys(file.Plugins)) {
 		rows := file.Plugins[key]
 		at := strings.LastIndex(key, "@")
@@ -75,7 +76,11 @@ func (f Finder) plugin(ctx context.Context, prefix string) (loaded plugin, insta
 			continue
 		}
 		p := plugin{name: key[:at], marketplace: key[at+1:]}
-		installed = installed || p.name == prefix || slices.ContainsFunc(rows, func(r row) bool { return readManifest(r.InstallPath).Name == prefix })
+		installed = installed || p.name == prefix || slices.ContainsFunc(rows, func(r row) bool {
+			looked := lookedIn[r.InstallPath]
+			lookedIn[r.InstallPath] = true
+			return !looked && readManifest(r.InstallPath).Name == prefix
+		})
 		if !f.version(ctx, &p, rows) {
 			continue
 		}
@@ -184,6 +189,9 @@ func resolved(dir string) string {
 // readManifest is the manifest of the plugin in folder, empty when it has none.
 func readManifest(folder string) manifest {
 	var m manifest
+	if folder == "" {
+		return m
+	}
 	readJSON(filepath.Join(folder, ".claude-plugin", "plugin.json"), &m)
 	return m
 }

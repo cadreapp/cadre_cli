@@ -13,7 +13,7 @@ type Load struct {
 	Conversation string
 	Call         string // the tool call's id, empty when a person typed the skill's name
 	Subagent     bool
-	Agent        string // the kind of agent, such as general-purpose, empty for the session's own
+	Agent        string // the kind of agent, such as general-purpose, empty when the session has no agent of its own
 	Typed        bool
 }
 

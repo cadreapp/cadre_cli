@@ -162,6 +162,7 @@ func TestSkillsRecordInTheReviewAgent(t *testing.T) {
 		"engineering-review:security-layer":   true,
 		"engineering-review:checks-runner":    true,
 		"review-companion":                    true, // as a session started with --agent can name it
+		"acme:checks-runner":                  false,
 		"feature-dev:code-reviewer":           false,
 	} {
 		t.Run(agent, func(t *testing.T) {
@@ -183,66 +184,30 @@ func TestSkillsRecordInTheReviewAgent(t *testing.T) {
 	}
 }
 
-// Once the branch is merged, git shows its code no more.
-func TestSkillsRecordRemembersThatCodeCameFirst(t *testing.T) {
+// Once the branch is merged, its changes show no more, and its own commits still tell.
+func TestSkillsRecordOnceTheBranchIsMerged(t *testing.T) {
 	r := newSkillsRig(t)
 	r.track("colette/wish-reminders/3")
+	r.record(load(r.clone, "greet:hello", nil))
 	r.write(filepath.Join(r.clone, "code.go"), "code")
 	mustGit(t, r.clone, "add", "code.go")
 	mustGit(t, r.clone, "commit", "-m", "code")
-	r.record(load(r.clone, "greet:hello", nil))
 	mustGit(t, r.clone, "update-ref", "refs/remotes/origin/main", "HEAD") // as a merge without a merge commit does
 	r.record(load(r.clone, "greet:hello", nil))
-	r.record(load(r.clone, "greet:hello", nil)) // which has only what the two before remembered
-	mustGit(t, r.clone, "switch", "-c", "other")
-	mustGit(t, r.clone, "config", "branch.other.cadreMilestone", "colette/wish-reminders/3")
-	r.record(load(r.clone, "greet:hello", nil))
-	r.track("colette/wish-reminders/4")
-	mustGit(t, r.clone, "switch", "wish-reminders-3")
+
+	// Made again, the branch has the name of the one before it, and none of its code.
+	mustGit(t, r.clone, "switch", "--detach")
+	mustGit(t, r.clone, "branch", "-D", "wish-reminders-3")
+	mustGit(t, r.clone, "switch", "-c", "wish-reminders-3")
+	r.track("colette/wish-reminders/3")
 	r.record(load(r.clone, "greet:hello", nil))
 
 	var got []bool
 	for _, e := range r.entries() {
-		got = append(got, e.CodeBefore != nil && *e.CodeBefore)
+		got = append(got, e.CodeBefore == nil || *e.CodeBefore)
 	}
-	if want := []bool{true, true, true, false, false}; !reflect.DeepEqual(got, want) {
-		t.Errorf("late = %v, want %v: the branch's own code, for that milestone", got, want)
-	}
-}
-
-// A file that is there and then gone may never have been the branch's code.
-func TestSkillsRecordForgetsAFileThatIsGone(t *testing.T) {
-	r := newSkillsRig(t)
-	r.track("colette/wish-reminders/3")
-	stray := filepath.Join(r.clone, "notes.txt")
-	r.write(stray, "notes")
-	r.record(load(r.clone, "greet:hello", nil))
-	if err := os.Remove(stray); err != nil {
-		t.Fatal(err)
-	}
-	r.record(load(r.clone, "greet:hello", nil))
-
-	if got := r.entries(); len(got) != 2 || !*got[0].CodeBefore || *got[1].CodeBefore {
-		t.Errorf("entries = %+v, want late, then in time", got)
-	}
-}
-
-// A branch made again has the name of the one before it, and none of its code.
-func TestSkillsRecordForgetsADeletedBranchsCode(t *testing.T) {
-	r := newSkillsRig(t)
-	r.track("colette/wish-reminders/3")
-	late := true
-	if err := outbox.Write(r.outbox(), outbox.Entry{
-		Kind: outbox.Seen, At: time.Now().Add(-time.Hour), Organization: "colette", Project: "wish-reminders", Milestone: 3,
-		Repo: "api", Branch: "wish-reminders-3", CodeBefore: &late, CodeCommitted: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	r.record(load(r.clone, "greet:hello", nil))
-
-	if got := r.entries(); len(got) != 2 || got[1].CodeBefore == nil || *got[1].CodeBefore {
-		t.Errorf("entries = %+v, want the second in time: the branch is newer than the first", got)
+	if want := []bool{false, true, false}; !reflect.DeepEqual(got, want) {
+		t.Errorf("late = %v, want %v: before the code, once merged, and on the branch made again", got, want)
 	}
 }
 
@@ -268,9 +233,8 @@ func TestSkillsRecordOpensOnlyItsOwnEntries(t *testing.T) {
 		entry outbox.Entry
 		known bool // whether the load's timing is
 	}{
-		{"another conversation on another branch", outbox.Entry{Conversation: "session-2", Branch: "other"}, true},
+		{"another conversation", outbox.Entry{Conversation: "session-2", Branch: "wish-reminders-3"}, true},
 		{"the same conversation", outbox.Entry{Conversation: "session-1", Branch: "other"}, false},
-		{"the same branch", outbox.Entry{Conversation: "session-2", Branch: "wish-reminders-3"}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newSkillsRig(t)

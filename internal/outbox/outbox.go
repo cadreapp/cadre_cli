@@ -39,26 +39,25 @@ const (
 
 // Entry is one load of a skill, or one verdict on it.
 type Entry struct {
-	Format        int       `json:"format"` // set by Write
-	Kind          string    `json:"kind"`
-	At            time.Time `json:"at"`
-	Organization  string    `json:"organization"`
-	Project       string    `json:"project"`
-	Milestone     int       `json:"milestone"`
-	Repo          string    `json:"repo"`
-	Branch        string    `json:"branch"`
-	Agent         string    `json:"agent"`
-	Skill         Skill     `json:"skill"`
-	Subagent      bool      `json:"subagent"`
-	Typed         bool      `json:"typed"`          // a person typed the skill's name
-	CodeBefore    *bool     `json:"code_before"`    // whether the branch already had code changes; nil when git couldn't tell
-	CodeCommitted bool      `json:"code_committed"` // some of that code was committed, so it stays the branch's whatever git shows later
-	AfterReview   bool      `json:"after_review"`   // a review had started in the conversation
-	Conversation  string    `json:"conversation"`
-	Call          string    `json:"call"` // the tool call's id, empty when typed
-	Verdict       string    `json:"verdict,omitempty"`
-	Files         int       `json:"files,omitempty"` // how many files the skill was checked against
-	Rules         []Rule    `json:"rules,omitempty"` // the rules broken
+	Format       int       `json:"format"` // set by Write
+	Kind         string    `json:"kind"`
+	At           time.Time `json:"at"`
+	Organization string    `json:"organization"`
+	Project      string    `json:"project"`
+	Milestone    int       `json:"milestone"`
+	Repo         string    `json:"repo"`
+	Branch       string    `json:"branch"`
+	Agent        string    `json:"agent"`
+	Skill        Skill     `json:"skill"`
+	Subagent     bool      `json:"subagent"`
+	Typed        bool      `json:"typed"`        // a person typed the skill's name
+	CodeBefore   *bool     `json:"code_before"`  // whether the branch already had code changes; nil when git couldn't tell
+	AfterReview  bool      `json:"after_review"` // a review had started in the conversation
+	Conversation string    `json:"conversation"`
+	Call         string    `json:"call"` // the tool call's id, empty when typed
+	Verdict      string    `json:"verdict,omitempty"`
+	Files        int       `json:"files,omitempty"` // how many files the skill was checked against
+	Rules        []Rule    `json:"rules,omitempty"` // the rules broken
 }
 
 // Skill is a skill in one version. Every field but Name is empty when cadre couldn't be sure of it.
@@ -115,19 +114,12 @@ func Write(dir string, e Entry) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, fmt.Sprintf("%d-%s-%s-%s.json", e.At.UnixNano(), e.conversationKey(), e.branchKey(), rand.Text())))
+	return os.Rename(tmp.Name(), filepath.Join(dir, fmt.Sprintf("%d-%s-%s.json", e.At.UnixNano(), key(e.Conversation), rand.Text())))
 }
 
-// conversationKey and branchKey stand for the entry's conversation and for its branch, on its milestone and in its
-// repo, in its file's name, so that Related opens no other file.
-func (e Entry) conversationKey() string { return key(e.Conversation) }
-
-func (e Entry) branchKey() string {
-	return key(e.Organization, e.Project, strconv.Itoa(e.Milestone), e.Repo, e.Branch)
-}
-
-func key(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
+// key stands for a conversation in the names of its entries' files, so that ReadConversation opens no other file.
+func key(conversation string) string {
+	sum := sha256.Sum256([]byte(conversation))
 	return hex.EncodeToString(sum[:8])
 }
 
@@ -137,14 +129,10 @@ func Read(ctx context.Context, dir string) (entries []Entry, skipped int, err er
 	return readNamed(ctx, dir, func(string) bool { return true })
 }
 
-// Related is Read for the entries of e's conversation, and for those of its branch, on its milestone and in its repo.
-// How many others dir holds hardly slows it.
-func Related(ctx context.Context, dir string, e Entry) (entries []Entry, skipped int, err error) {
-	conversation, branch := e.conversationKey(), e.branchKey()
-	return readNamed(ctx, dir, func(name string) bool {
-		parts := strings.Split(name, "-")
-		return len(parts) == 4 && (parts[1] == conversation || parts[2] == branch)
-	})
+// ReadConversation is Read for the entries of one conversation. How many others dir holds hardly slows it.
+func ReadConversation(ctx context.Context, dir, conversation string) (entries []Entry, skipped int, err error) {
+	wanted := "-" + key(conversation) + "-"
+	return readNamed(ctx, dir, func(name string) bool { return strings.Contains(name, wanted) })
 }
 
 // readNamed is Read for the files whose name is wanted.

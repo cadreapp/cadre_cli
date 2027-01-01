@@ -19,13 +19,15 @@ import (
 const (
 	// agentClaude is the --agent of Claude Code, the only one whose hooks cadre reads.
 	agentClaude = "claude"
-	// reviewSkill is the skill a review starts with.
-	reviewSkill = "engineering-review:review-companion"
+	// reviewPlugin is how the names of the review's plugin start, and reviewSkill is the skill a review starts with.
+	reviewPlugin = "engineering-review:"
+	reviewSkill  = reviewPlugin + "review-companion"
 	// keptDays is how long an entry stays on this computer.
 	keptDays = 90
 )
 
-// reviewAgents are the agents of the review's plugin. Each has its skill from the start, so nothing says that it loaded.
+// reviewAgents are the agents of the review's plugin, by the names that plugin gives them. Each has its skill from the
+// start, so nothing says that it loaded.
 var reviewAgents = []string{"review-companion", "security-layer", "checks-runner"}
 
 // recordTimeout is how long record may take to ask git and to read the skill. What it doesn't know by then stays blank.
@@ -68,10 +70,12 @@ func recordLoad(env Env, load hook.Load) {
 		return
 	}
 	entry.AfterReview = isReviewAgent(load.Agent)
-	// What came before tells the timing too, so without all of it the timing isn't known.
-	if before, skipped, err := outbox.Related(ctx, dir, entry); err == nil && skipped == 0 {
-		entry.AfterReview = entry.AfterReview || reviewStarted(before, load.Conversation)
-		entry.CodeBefore, entry.CodeCommitted = codeBefore(ctx, checkout, before, entry)
+	// Without all that came before, a review can have started, so the timing isn't known.
+	if before, skipped, err := outbox.ReadConversation(ctx, dir, load.Conversation); err == nil && skipped == 0 {
+		entry.AfterReview = entry.AfterReview || slices.ContainsFunc(before, startsReview)
+		if changed, err := checkout.CodeChanged(ctx, entry.Branch); err == nil {
+			entry.CodeBefore = &changed
+		}
 	}
 	// There is nobody to tell when either fails.
 	_ = outbox.Write(dir, entry)
@@ -161,42 +165,10 @@ func claudeDir(env Env) string {
 	return cmp.Or(env.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(env.Getenv("HOME"), ".claude"))
 }
 
-// isReviewAgent is whether agent, with or without its plugin's name before it, is one that a review runs in.
+// isReviewAgent is whether agent is one that a review runs in. A session can name it without its plugin.
 func isReviewAgent(agent string) bool {
-	return slices.Contains(reviewAgents, agent[strings.LastIndex(agent, ":")+1:])
+	return slices.Contains(reviewAgents, strings.TrimPrefix(agent, reviewPlugin))
 }
 
-// reviewStarted is whether a review has started in the conversation, going by what is recorded of it. Nothing says where
-// a review ends.
-func reviewStarted(before []outbox.Entry, conversation string) bool {
-	return slices.ContainsFunc(before, func(e outbox.Entry) bool {
-		return e.Conversation == conversation && (e.AfterReview || e.Skill.Name == reviewSkill)
-	})
-}
-
-// codeBefore is whether the branch had code changes when load happened, or nil when git can't tell, and whether some were
-// committed. Once it had a commit with code, it always has: a merge can hide it from git. A branch made again under the
-// same name starts afresh.
-func codeBefore(ctx context.Context, checkout git.Checkout, before []outbox.Entry, load outbox.Entry) (changed *bool, committed bool) {
-	start, err := checkout.BranchStart(ctx, load.Branch)
-	if err != nil {
-		return nil, false
-	}
-	committed = slices.ContainsFunc(before, func(e outbox.Entry) bool {
-		return sameBranch(e, load) && !e.At.Before(start.At) && e.CodeCommitted
-	})
-	if committed {
-		return &committed, true
-	}
-	code, err := checkout.CodeChanged(ctx, start)
-	if err != nil {
-		return nil, false
-	}
-	has := code != git.NoCode
-	return &has, code == git.CommittedCode
-}
-
-// sameBranch is whether a and b are of branches with one name, in one repo and for one milestone.
-func sameBranch(a, b outbox.Entry) bool {
-	return milestoneOf(a) == milestoneOf(b) && a.Repo == b.Repo && a.Branch == b.Branch
-}
+// startsReview is whether a review had started in the conversation by the time of e. Nothing says where a review ends.
+func startsReview(e outbox.Entry) bool { return e.AfterReview || e.Skill.Name == reviewSkill }

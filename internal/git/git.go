@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -154,23 +155,35 @@ func (c Checkout) SetMilestone(ctx context.Context, branch, milestone string) er
 	return err
 }
 
-// Start is where and when a branch was made in this repository. It is zero when that isn't known.
-type Start struct {
-	Commit string
-	At     time.Time
+// BranchCreated is when the branch was made in this repository, by its reflog, or the zero time when it has none left.
+func (c Checkout) BranchCreated(ctx context.Context, branch string) (time.Time, error) {
+	created, _, err := c.reflog(ctx, branch)
+	return created, err
 }
 
-// BranchStart is where the branch was made, by its reflog, or the zero Start when it has none left.
-func (c Checkout) BranchStart(ctx context.Context, branch string) (Start, error) {
-	out, err := run(ctx, c.Dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H %gd", "refs/heads/"+branch, "--")
+// ownActions are how a reflog's line starts for a commit made on the branch. Any other line brings commits from
+// elsewhere, or the branch's own under new names.
+var ownActions = regexp.MustCompile(`^(commit|cherry-pick|revert|am)\b`)
+
+// reflog is when the branch was made in this repository and the commits made on it since, or nothing when it has no
+// reflog left.
+func (c Checkout) reflog(ctx context.Context, branch string) (created time.Time, commits []string, err error) {
+	out, err := run(ctx, c.Dir, "reflog", "show", "--no-show-signature", "--date=unix", "--format=%H %gd %gs", "refs/heads/"+branch, "--")
 	if err != nil || out == "" {
-		return Start{}, err
+		return time.Time{}, nil, err
 	}
-	// The oldest line is the last, and reads <commit> <branch>@{<seconds>}.
-	oldest := out[strings.LastIndex(out, "\n")+1:]
-	commit, _, _ := strings.Cut(oldest, " ")
-	seconds, err := strconv.ParseInt(strings.TrimSuffix(oldest[strings.LastIndex(oldest, "@{")+2:], "}"), 10, 64)
-	return Start{commit, time.Unix(seconds, 0)}, err
+	// Each line reads <commit> <branch>@{<seconds>} <action>: <text>, and the oldest is the last.
+	var at string
+	for line := range strings.Lines(out) {
+		commit, rest, _ := strings.Cut(line, " ")
+		var action string
+		at, action, _ = strings.Cut(rest, " ")
+		if ownActions.MatchString(action) {
+			commits = append(commits, commit)
+		}
+	}
+	seconds, err := strconv.ParseInt(strings.TrimRight(at[strings.LastIndex(at, "@{")+2:], "}\n"), 10, 64)
+	return time.Unix(seconds, 0), commits, err
 }
 
 // DefaultBranch is origin's default branch as of the last fetch: the one origin/HEAD points at, else main, else
@@ -197,85 +210,74 @@ func (c Checkout) DefaultBranch(ctx context.Context) (string, error) {
 	return "", nil
 }
 
-// errNoDefaultBranch means origin has no default branch here, so nothing can be compared with it.
-var errNoDefaultBranch = errors.New("origin has no default branch in this checkout")
-
-// CodeChange is what a branch has of its own outside the top docs folder.
-type CodeChange int
-
-const (
-	NoCode CodeChange = iota
-	UncommittedCode
-	CommittedCode // and maybe some that isn't committed
-)
-
 // What keeps CodeChanged from telling.
 var (
-	errStacked  = errors.New("the branch was made from commits that aren't in origin's default branch")
-	errOlder    = errors.New("the branch has untracked files older than itself")
-	errMerged   = errors.New("the branch is merged into origin's default branch")
-	errNoBranch = errors.New("origin has no default branch in this checkout")
+	errNotItsOwn       = errors.New("the branch has commits that weren't made on it")
+	errOlder           = errors.New("the branch has changes that may be older than itself")
+	errMerged          = errors.New("the branch is merged into origin's default branch")
+	errNoDefaultBranch = errors.New("origin has no default branch in this checkout")
 )
 
-// CodeChanged is what the branch checked out, made at start, has had changed outside the top docs folder since it left
-// the default branch: a commit, an edit, staged or not, or an untracked file. Ignored files don't count. What may not be
-// the branch's own is an error: the commits of one made from another branch, or from an unknown place, an untracked file
-// older than the branch, and no change at all once the branch is merged with a merge commit.
-func (c Checkout) CodeChanged(ctx context.Context, start Start) (CodeChange, error) {
-	branch, err := c.DefaultBranch(ctx)
+// CodeChanged reports whether the branch checked out has had anything but the top docs folder change since it was made: a
+// commit made on it, whatever became of it since, an edit, staged or not, or an untracked file. Ignored files don't
+// count. What may not be the branch's own is an error: commits from elsewhere, as on a branch on top of another one, and
+// changes older than the branch. So is no change at all when a merge commit can hide it.
+func (c Checkout) CodeChanged(ctx context.Context, branch string) (bool, error) {
+	created, commits, err := c.reflog(ctx, branch)
 	if err != nil {
-		return NoCode, err
+		return false, err
 	}
-	if branch == "" {
-		return NoCode, errNoBranch
-	}
-	branch = "refs/remotes/origin/" + branch
-	base, err := run(ctx, c.Dir, "merge-base", "HEAD", branch)
-	if err != nil {
-		return NoCode, err
-	}
-	committed, err := runUnattended(ctx, c.Dir, append([]string{"diff", "--name-only", "--no-renames", base, "HEAD"}, code...)...)
-	if err != nil {
-		return NoCode, err
-	}
-	if committed != "" {
-		if _, err := runUnattended(ctx, c.Dir, "merge-base", "--is-ancestor", start.Commit, branch); err == nil {
-			return CommittedCode, nil
+	if len(commits) > 0 {
+		args := append([]string{"show", "--no-show-signature", "--format=", "--name-only", "--no-renames"}, commits...)
+		if committed, err := runUnattended(ctx, c.Dir, append(args, code...)...); err != nil || committed != "" {
+			return err == nil, err
 		}
 	}
-	edited, err := c.edited(ctx, start)
-	switch {
-	case err != nil:
-		return NoCode, err
-	case edited:
-		return UncommittedCode, nil
-	case committed != "":
-		return NoCode, errStacked
+	if edited, err := c.edited(ctx, created); err != nil || edited {
+		return edited, err
 	}
-	merged, err := c.mergedInto(ctx, branch)
+
+	defaultBranch, err := c.DefaultBranch(ctx)
+	if err != nil {
+		return false, err
+	}
+	if defaultBranch == "" {
+		return false, errNoDefaultBranch
+	}
+	defaultBranch = "refs/remotes/origin/" + defaultBranch
+	base, err := run(ctx, c.Dir, "merge-base", "HEAD", defaultBranch)
+	if err != nil {
+		return false, err
+	}
+	others, err := runUnattended(ctx, c.Dir, append([]string{"diff", "--name-only", "--no-renames", base, "HEAD"}, code...)...)
+	if err != nil {
+		return false, err
+	}
+	if others != "" {
+		return false, errNotItsOwn
+	}
+	merged, err := c.mergedInto(ctx, defaultBranch)
 	if err == nil && merged {
 		err = errMerged
 	}
-	return NoCode, err
+	return false, err
 }
 
 // code are the paths of a checkout's code for git, which is everything but the top docs folder.
 var code = []string{"--", ".", ":(exclude)docs"}
 
-// edited reports whether the checkout has code that isn't committed. Its error is errOlder when all it has is untracked
-// files older than the branch: a stray one, or the start of the branch's code.
-func (c Checkout) edited(ctx context.Context, start Start) (bool, error) {
+// edited reports whether the checkout has code that isn't committed. Its error is errOlder when none of it is known to be
+// newer than the branch: it can be a stray file, or the start of the branch's code.
+func (c Checkout) edited(ctx context.Context, created time.Time) (bool, error) {
 	out, err := runUnattended(ctx, c.Dir, append([]string{"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"}, code...)...)
 	if err != nil || out == "" {
 		return false, err
 	}
 	for change := range strings.SplitSeq(strings.TrimSuffix(out, "\x00"), "\x00") {
-		name, untracked := strings.CutPrefix(change, "?? ")
-		if !untracked {
-			return true, nil
-		}
-		file, err := os.Lstat(filepath.Join(c.Dir, name))
-		if err == nil && !start.At.IsZero() && !file.ModTime().Before(start.At) {
+		// It reads <2 characters> <name>. Either can be a space, which run takes off the first.
+		_, name, _ := strings.Cut(strings.TrimLeft(change, " "), " ")
+		file, err := os.Lstat(filepath.Join(c.Dir, strings.TrimLeft(name, " ")))
+		if err == nil && !created.IsZero() && !file.ModTime().Before(created) { // a file deleted has no time
 			return true, nil
 		}
 	}
@@ -506,7 +508,8 @@ type exitError struct {
 
 func (e *exitError) Error() string { return e.message }
 
-// run runs git in dir ("" is the working directory) and returns its trimmed stdout, or an error holding its trimmed stderr.
+// run runs git in dir ("" is the working directory) and returns its trimmed stdout, or an error holding its trimmed
+// stderr.
 func run(ctx context.Context, dir string, args ...string) (string, error) {
 	return runWith(ctx, dir, nil, args...)
 }

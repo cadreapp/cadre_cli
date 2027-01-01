@@ -287,6 +287,18 @@ func TestASkillOfNoInstalledPlugin(t *testing.T) {
 	}
 }
 
+// A row that names no folder isn't a plugin in the working directory, which can hold any repo.
+func TestARowWithNoFolder(t *testing.T) {
+	r := newRig(t)
+	r.rows["greet@acme"] = []map[string]any{{"version": "1.0.0"}}
+	here := t.TempDir()
+	r.writeJSON(filepath.Join(here, ".claude-plugin", "plugin.json"), map[string]any{"name": "here"})
+	t.Chdir(here)
+	if got, ok := r.find(r.checkout, "here:hello"); ok {
+		t.Errorf("%+v, want none", got)
+	}
+}
+
 // The name is the team's, whichever project has the plugin, though its version here isn't known.
 func TestASkillOfAPluginInstalledElsewhere(t *testing.T) {
 	t.Parallel()

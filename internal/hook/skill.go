@@ -24,8 +24,9 @@ type Finder struct {
 	Checkout   git.Checkout
 }
 
-// Find is the skill Claude Code calls name. It is false for a skill that others on the team may not have: a personal one,
-// one built into Claude Code, or one that no installed plugin brings. What isn't known for sure stays empty: a wrong version is worse than none.
+// Find is the skill Claude Code calls name. It is false for a skill that others on the team may not have: a personal
+// one, one built into Claude Code, or one that no installed plugin brings. What isn't known for sure stays empty: a
+// wrong version is worse than none.
 func (f Finder) Find(ctx context.Context, name string) (outbox.Skill, bool) {
 	prefix, skill, hasPrefix := strings.Cut(name, ":")
 	switch {
@@ -203,9 +204,9 @@ const maxFingerprinted = 20 << 20
 // leftovers are what running a skill's scripts or looking at its folder leaves there, which is no part of the skill.
 var leftovers = []string{"__pycache__", ".DS_Store"}
 
-// fingerprint is a SHA-256 of folder's files but the ignored ones, as Ignored names them. It is the same for the same names and texts wherever the folder is. A link in it
-// counts by where it goes. It is empty when the skill's text is itself a link, which can change with no change here, a
-// file can't be read, the folder is too large or ctx ends.
+// fingerprint is a SHA-256 of folder's files but the ignored ones, as Ignored names them. It is the same for the same
+// names and texts wherever the folder is. A link in it counts by where it goes. It is empty when the skill's text is
+// itself a link, which can change with no change here, a file can't be read, the folder is too large or ctx ends.
 func fingerprint(ctx context.Context, folder string, ignored []string) string {
 	files := os.DirFS(folder)
 	names, links, err := skillFiles(ctx, files, ignored)
@@ -228,8 +229,8 @@ func fingerprint(ctx context.Context, folder string, ignored []string) string {
 	return hex.EncodeToString(hash.Sum(nil))
 }
 
-// skillFiles are the names of a skill's files and links but the ignored ones, sorted, and where each link goes. Its error means that they
-// can't tell one text of the skill from another.
+// skillFiles are the names of a skill's files and links but the ignored ones, sorted, and where each link goes. Its
+// error means that they can't tell one text of the skill from another.
 func skillFiles(ctx context.Context, files fs.FS, ignored []string) (names []string, links map[string]string, err error) {
 	links = map[string]string{}
 	var size int64

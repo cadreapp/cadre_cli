@@ -270,10 +270,10 @@ which commit, and what the reviews said. It reads this computer alone, so it
 shows neither a teammate's skills nor a cloud session's.
 
 A skill came in time when it loaded before the branch had any change outside
-docs, and late after that. That isn't known on a branch made from another one
-that isn't merged, or with untracked files older than itself. What loaded once a
-review had started in the same conversation says so instead. A skill that an
-agent starts with isn't shown, as nothing says that it loaded.`,
+docs, and late after that. That isn't known on top of another branch that isn't
+merged, or with changes older than the branch. What loaded once a review had
+started in the same conversation says so instead. A skill that an agent starts
+with isn't shown, as nothing says that it loaded.`,
 				flags: []helpRow{
 					{"--check", "Also list the skills the hooks missed on this branch"},
 					{"--json", "Print what was recorded as JSON"},
